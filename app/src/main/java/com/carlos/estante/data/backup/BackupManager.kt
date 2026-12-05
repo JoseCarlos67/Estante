@@ -4,6 +4,12 @@ import com.carlos.estante.data.local.entity.BookWithHistory
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+data class MergeResult(
+    val mergedBackup: EstanteBackup,
+    val addedFromRemoteCount: Int,
+    val totalBooks: Int
+)
+
 class BackupManager {
     private val json = Json {
         prettyPrint = true
@@ -11,21 +17,134 @@ class BackupManager {
         encodeDefaults = true
     }
 
+    fun buildBackup(
+        booksWithHistory: List<BookWithHistory>,
+        annualGoal: Int,
+        exportedAt: Long = System.currentTimeMillis()
+    ): EstanteBackup = EstanteBackup(
+        schemaVersion = 1,
+        exportedAt = exportedAt,
+        annualReadingGoal = annualGoal,
+        books = booksWithHistory.map { it.toBackupBook() }
+    )
+
+    fun serialize(backup: EstanteBackup): String = json.encodeToString(backup)
+
     fun exportToJson(
         booksWithHistory: List<BookWithHistory>,
         annualGoal: Int,
         exportedAt: Long = System.currentTimeMillis()
     ): String {
-        val backup = EstanteBackup(
-            schemaVersion = 1,
-            exportedAt = exportedAt,
-            annualReadingGoal = annualGoal,
-            books = booksWithHistory.map { it.toBackupBook() }
-        )
-        return json.encodeToString(backup)
+        val backup = buildBackup(booksWithHistory, annualGoal, exportedAt)
+        return serialize(backup)
     }
 
     fun parseFromJson(rawJson: String): Result<EstanteBackup> = runCatching {
         json.decodeFromString<EstanteBackup>(rawJson)
+    }
+
+    /**
+     * Non-destructive merge between local data and an existing remote Drive backup.
+     * - Books present only in remote are preserved (never wiped by a fresh/empty install).
+     * - Books present only locally are added.
+     * - Books present in both keep the newest fields (by updatedAt) and merge all unique history entries.
+     */
+    fun mergeBackups(
+        local: EstanteBackup,
+        remote: EstanteBackup,
+        mergedAt: Long = System.currentTimeMillis()
+    ): MergeResult {
+        val mergedByKey = LinkedHashMap<String, BackupBook>()
+        var addedFromRemote = 0
+
+        // Start with remote books so nothing already in the Drive backup is ever lost
+        remote.books.forEach { remoteBook ->
+            mergedByKey[bookKey(remoteBook)] = remoteBook
+        }
+
+        // Merge each local book on top
+        local.books.forEach { localBook ->
+            val key = bookKey(localBook)
+            val existingRemote = mergedByKey[key]
+            if (existingRemote == null) {
+                mergedByKey[key] = localBook
+            } else {
+                mergedByKey[key] = mergeSingleBook(localBook, existingRemote)
+            }
+        }
+
+        val localKeys = local.books.map(::bookKey).toSet()
+        addedFromRemote = remote.books.count { bookKey(it) !in localKeys }
+
+        val mergedGoal = if (local.books.isEmpty() && remote.books.isNotEmpty()) {
+            remote.annualReadingGoal
+        } else {
+            local.annualReadingGoal
+        }
+
+        val mergedBackup = EstanteBackup(
+            schemaVersion = maxOf(local.schemaVersion, remote.schemaVersion),
+            exportedAt = mergedAt,
+            annualReadingGoal = mergedGoal,
+            books = mergedByKey.values.sortedByDescending { it.updatedAt }
+        )
+
+        return MergeResult(
+            mergedBackup = mergedBackup,
+            addedFromRemoteCount = addedFromRemote,
+            totalBooks = mergedBackup.books.size
+        )
+    }
+
+    private fun bookKey(book: BackupBook): String {
+        val normalizedIsbn = book.isbn
+            ?.replace("-", "")
+            ?.replace(" ", "")
+            ?.trim()
+            ?.uppercase()
+            ?.takeIf { it.length == 10 || it.length == 13 }
+        if (normalizedIsbn != null) {
+            return "isbn:$normalizedIsbn"
+        }
+        val cleanTitle = book.title.trim().lowercase()
+        val cleanAuthor = book.authors.trim().lowercase()
+        return "title:$cleanTitle|author:$cleanAuthor"
+    }
+
+    private fun mergeSingleBook(local: BackupBook, remote: BackupBook): BackupBook {
+        val primary = if (local.updatedAt >= remote.updatedAt) local else remote
+        val secondary = if (local.updatedAt >= remote.updatedAt) remote else local
+
+        val mergedHistory = (local.history + remote.history)
+            .distinctBy { entry ->
+                listOf(
+                    entry.recordedAt / 1000L, // 1-second tolerance
+                    entry.entryType.name,
+                    entry.pageNumber,
+                    entry.durationMinutes,
+                    entry.note.trim()
+                )
+            }
+            .sortedByDescending { it.recordedAt }
+
+        return primary.copy(
+            isbn = primary.isbn ?: secondary.isbn,
+            publisher = primary.publisher ?: secondary.publisher,
+            publishedYear = primary.publishedYear ?: secondary.publishedYear,
+            totalPages = if (primary.totalPages > 0) primary.totalPages else secondary.totalPages,
+            narrator = primary.narrator ?: secondary.narrator,
+            totalDurationMinutes = if (primary.totalDurationMinutes > 0) {
+                primary.totalDurationMinutes
+            } else {
+                secondary.totalDurationMinutes
+            },
+            coverUrl = primary.coverUrl ?: secondary.coverUrl,
+            description = primary.description ?: secondary.description,
+            rating = primary.rating ?: secondary.rating,
+            reviewComment = primary.reviewComment ?: secondary.reviewComment,
+            startedAt = primary.startedAt ?: secondary.startedAt,
+            finishedAt = primary.finishedAt ?: secondary.finishedAt,
+            history = mergedHistory
+        )
     }
 }

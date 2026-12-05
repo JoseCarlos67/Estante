@@ -433,6 +433,34 @@ class BookRepository(
         return backupManager.exportToJson(all, goal)
     }
 
+    /**
+     * Merges local books/history with an existing remote JSON backup (if any),
+     * updates local Room DB if remote contained additional books/notes,
+     * and returns the merged JSON ready to upload to Google Drive.
+     */
+    suspend fun mergeWithRemoteAndPrepareUpload(remoteRawJson: String?): Result<Pair<String, Int>> {
+        return runCatching {
+            val localBooks = bookDao.getAllBooksWithHistory()
+            val localGoal = preferencesRepository.getAnnualReadingGoal()
+            val localBackup = backupManager.buildBackup(localBooks, localGoal)
+
+            if (remoteRawJson.isNullOrBlank()) {
+                return@runCatching backupManager.serialize(localBackup) to localBackup.books.size
+            }
+
+            val remoteBackup = backupManager.parseFromJson(remoteRawJson).getOrNull()
+                ?: return@runCatching backupManager.serialize(localBackup) to localBackup.books.size
+
+            val merged = backupManager.mergeBackups(local = localBackup, remote = remoteBackup)
+            // Persist merged data locally too so remote books aren't missing on this device
+            val pairs = merged.mergedBackup.books.map { it.toEntityPair() }
+            bookDao.replaceAllBooksWithHistory(pairs)
+            preferencesRepository.setAnnualReadingGoal(merged.mergedBackup.annualReadingGoal)
+
+            backupManager.serialize(merged.mergedBackup) to merged.totalBooks
+        }
+    }
+
     suspend fun importBackupJson(rawJson: String): Result<Int> {
         return backupManager.parseFromJson(rawJson).map { backup ->
             val pairs = backup.books.map { it.toEntityPair() }

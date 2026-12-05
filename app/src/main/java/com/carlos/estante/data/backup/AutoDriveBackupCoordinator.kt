@@ -52,8 +52,10 @@ class AutoDriveBackupCoordinator(
             .collectLatest {
                 delay(DEBOUNCE_MILLIS)
                 val token = fetchSilentAccessToken() ?: return@collectLatest
-                val json = repository.exportBackupJson()
-                driveBackupClient.uploadBackup(token, json).onSuccess {
+                val existingRemoteJson = driveBackupClient.downloadBackup(token).getOrNull()
+                val mergedPair = repository.mergeWithRemoteAndPrepareUpload(existingRemoteJson).getOrNull()
+                    ?: return@collectLatest
+                driveBackupClient.uploadBackup(token, mergedPair.first).onSuccess {
                     repository.setLastDriveBackupAt(System.currentTimeMillis())
                 }
             }

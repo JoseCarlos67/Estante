@@ -56,4 +56,78 @@ class BackupManagerTest {
         assertEquals(1, backup.books[0].history.size)
         assertEquals("Ótima introdução na pousada Marco do Percurso.", backup.books[0].history[0].note)
     }
+
+    @Test
+    fun `mergeBackups preserves remote books when local library is empty`() {
+        val manager = BackupManager()
+        val remote = EstanteBackup(
+            annualReadingGoal = 20,
+            books = listOf(
+                BackupBook(
+                    title = "Duna",
+                    authors = "Frank Herbert",
+                    isbn = "9788576573135",
+                    status = ReadingStatus.READ,
+                    updatedAt = 1000L
+                )
+            )
+        )
+        val localEmpty = EstanteBackup(annualReadingGoal = 12, books = emptyList())
+
+        val result = manager.mergeBackups(local = localEmpty, remote = remote)
+
+        assertEquals(1, result.totalBooks)
+        assertEquals(1, result.addedFromRemoteCount)
+        assertEquals(20, result.mergedBackup.annualReadingGoal)
+        assertEquals("Duna", result.mergedBackup.books.first().title)
+    }
+
+    @Test
+    fun `mergeBackups combines remote-only, local-only, and merges history for shared book`() {
+        val manager = BackupManager()
+        val sharedRemote = BackupBook(
+            title = "Torto Arado",
+            authors = "Itamar Vieira Junior",
+            isbn = "9786580309313",
+            currentPage = 50,
+            updatedAt = 1000L,
+            history = listOf(
+                BackupHistoryEntry(recordedAt = 1000L, pageNumber = 50, note = "Nota remota")
+            )
+        )
+        val remoteOnly = BackupBook(
+            title = "1984",
+            authors = "George Orwell",
+            isbn = "9788535914849",
+            updatedAt = 900L
+        )
+        val sharedLocal = BackupBook(
+            title = "Torto Arado",
+            authors = "Itamar Vieira Junior",
+            isbn = "9786580309313",
+            currentPage = 140,
+            updatedAt = 2000L,
+            history = listOf(
+                BackupHistoryEntry(recordedAt = 1000L, pageNumber = 50, note = "Nota remota"),
+                BackupHistoryEntry(recordedAt = 2000L, pageNumber = 140, note = "Nota local nova")
+            )
+        )
+        val localOnly = BackupBook(
+            title = "O Hobbit",
+            authors = "J.R.R. Tolkien",
+            isbn = "9788595084742",
+            updatedAt = 2500L
+        )
+
+        val result = manager.mergeBackups(
+            local = EstanteBackup(books = listOf(sharedLocal, localOnly)),
+            remote = EstanteBackup(books = listOf(sharedRemote, remoteOnly))
+        )
+
+        assertEquals(3, result.totalBooks)
+        assertEquals(1, result.addedFromRemoteCount)
+        val mergedTorto = result.mergedBackup.books.first { it.isbn == "9786580309313" }
+        assertEquals(140, mergedTorto.currentPage)
+        assertEquals(2, mergedTorto.history.size)
+    }
 }
