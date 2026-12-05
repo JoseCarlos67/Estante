@@ -103,12 +103,15 @@ fun EditorialCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
+    val elevation = if (isLight) 2.dp else 0.dp
     if (onClick != null) {
         Surface(
             onClick = onClick,
             modifier = modifier,
             shape = shape,
             color = backgroundColor,
+            shadowElevation = elevation,
             border = BorderStroke(borderWidth, borderColor)
         ) {
             Column(content = content)
@@ -118,6 +121,7 @@ fun EditorialCard(
             modifier = modifier,
             shape = shape,
             color = backgroundColor,
+            shadowElevation = elevation,
             border = BorderStroke(borderWidth, borderColor)
         ) {
             Column(content = content)
