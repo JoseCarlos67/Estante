@@ -1,0 +1,257 @@
+package com.carlos.estante.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.TabletMac
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.carlos.estante.data.local.model.BookFormat
+import com.carlos.estante.data.local.model.ReadingStatus
+import com.carlos.estante.ui.theme.EstanteThemeColors
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+private val DATE_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+
+fun formatEpochDay(epochDay: Long?): String {
+    if (epochDay == null) return "—"
+    return LocalDate.ofEpochDay(epochDay).format(DATE_FORMATTER)
+}
+
+fun formatEpochMillis(millis: Long): String {
+    return Instant.ofEpochMilli(millis)
+        .atZone(ZoneId.systemDefault())
+        .format(DATE_TIME_FORMATTER)
+}
+
+fun formatEpochMillisDateOnly(millis: Long): String {
+    return Instant.ofEpochMilli(millis)
+        .atZone(ZoneId.systemDefault())
+        .format(DATE_FORMATTER)
+}
+
+fun formatDurationMinutes(totalMinutes: Int): String {
+    if (totalMinutes <= 0) return "0min"
+    val hours = totalMinutes / 60
+    val mins = totalMinutes % 60
+    return when {
+        hours > 0 && mins > 0 -> "${hours}h ${mins}min"
+        hours > 0 -> "${hours}h"
+        else -> "${mins}min"
+    }
+}
+
+fun BookFormat.icon(): ImageVector = when (this) {
+    BookFormat.PHYSICAL -> Icons.AutoMirrored.Filled.MenuBook
+    BookFormat.KINDLE -> Icons.Filled.TabletMac
+    BookFormat.MOBILE -> Icons.Filled.PhoneAndroid
+    BookFormat.AUDIOBOOK -> Icons.Filled.Headphones
+}
+
+/**
+ * Lightweight ripple click modifier (avoids Modifier.composed overhead for 60fps scrolling & clicks).
+ */
+fun Modifier.tactileClickable(
+    @Suppress("UNUSED_PARAMETER") pressedScale: Float = 0.97f,
+    @Suppress("UNUSED_PARAMETER") enableHaptic: Boolean = true,
+    onClick: () -> Unit
+): Modifier = this.clickable(onClick = onClick)
+
+@Composable
+fun EditorialCard(
+    modifier: Modifier = Modifier,
+    borderColor: Color = EstanteThemeColors.extended.cardBorder,
+    borderWidth: Dp = 1.dp,
+    cornerRadius: Dp = 16.dp,
+    backgroundColor: Color = EstanteThemeColors.extended.cardBackground,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier,
+            shape = shape,
+            color = backgroundColor,
+            border = BorderStroke(borderWidth, borderColor)
+        ) {
+            Column(content = content)
+        }
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = backgroundColor,
+            border = BorderStroke(borderWidth, borderColor)
+        ) {
+            Column(content = content)
+        }
+    }
+}
+
+@Composable
+fun StatusPillBadge(
+    status: ReadingStatus,
+    modifier: Modifier = Modifier
+) {
+    val ext = EstanteThemeColors.extended
+    val (bg, fg) = when (status) {
+        ReadingStatus.READ -> ext.tealContainer to ext.onTealContainer
+        ReadingStatus.READING -> ext.readingBadgeContainer to ext.onReadingBadgeContainer
+        ReadingStatus.WANT_TO_READ -> ext.neutralBadgeContainer to ext.onNeutralBadgeContainer
+        ReadingStatus.ABANDONED -> ext.abandonedBadgeContainer to ext.onAbandonedBadgeContainer
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = bg
+    ) {
+        Text(
+            text = status.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = fg,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+fun FormatTagPill(
+    format: BookFormat,
+    modifier: Modifier = Modifier
+) {
+    val ext = EstanteThemeColors.extended
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        color = ext.softSurface,
+        border = BorderStroke(0.5.dp, ext.cardBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = format.icon(),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(12.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = format.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+fun BookCover(
+    coverUrl: String?,
+    title: String,
+    format: BookFormat = BookFormat.PHYSICAL,
+    width: Dp = 64.dp,
+    height: Dp = 96.dp,
+    modifier: Modifier = Modifier
+) {
+    val ext = EstanteThemeColors.extended
+    Box(
+        modifier = modifier
+            .size(width = width, height = height)
+            .clip(RoundedCornerShape(8.dp))
+            .background(ext.softSurface)
+            .border(1.dp, ext.cardBorder, RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = format.icon(),
+            contentDescription = title,
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+            modifier = Modifier.size(width * 0.42f)
+        )
+        if (!coverUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = "Capa de $title",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+    }
+}
+
+@Composable
+fun StarRatingBar(
+    rating: Int?,
+    onRatingChange: ((Int?) -> Unit)? = null,
+    starSize: Dp = 24.dp,
+    modifier: Modifier = Modifier
+) {
+    val activeColor = Color(0xFFD4922A)
+    val inactiveColor = MaterialTheme.colorScheme.outline
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        for (star in 1..5) {
+            val isFilled = (rating ?: 0) >= star
+            Icon(
+                imageVector = if (isFilled) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                contentDescription = "$star estrelas",
+                tint = if (isFilled) activeColor else inactiveColor,
+                modifier = Modifier
+                    .size(starSize)
+                    .then(
+                        if (onRatingChange != null) {
+                            Modifier.clickable {
+                                onRatingChange(if (rating == star) null else star)
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+            )
+        }
+    }
+}

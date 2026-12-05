@@ -1,0 +1,444 @@
+package com.carlos.estante.data.repository
+
+import com.carlos.estante.data.backup.BackupManager
+import com.carlos.estante.data.backup.toEntityPair
+import com.carlos.estante.data.local.AppColorPalette
+import com.carlos.estante.data.local.AppThemeMode
+import com.carlos.estante.data.local.BookDao
+import com.carlos.estante.data.local.ShelfViewMode
+import com.carlos.estante.data.local.UserPreferencesRepository
+import com.carlos.estante.data.local.entity.BookEntity
+import com.carlos.estante.data.local.entity.ReadingHistoryEntity
+import com.carlos.estante.data.local.model.BookFormat
+import com.carlos.estante.data.local.model.HistoryEntryType
+import com.carlos.estante.data.local.model.ReadingStatus
+import com.carlos.estante.domain.StatusTransitionHelper
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+
+class BookRepository(
+    private val bookDao: BookDao,
+    private val preferencesRepository: UserPreferencesRepository,
+    private val backupManager: BackupManager = BackupManager()
+) {
+    fun observeAllBooks(): Flow<List<BookEntity>> = bookDao.observeAllBooks()
+
+    fun observeNoteCounts(): Flow<Map<Long, Int>> =
+        bookDao.observeNoteCountsByBook().map { list ->
+            list.associate { it.bookId to it.noteCount }
+        }
+
+    fun observeRecentHistory(): Flow<List<ReadingHistoryEntity>> =
+        bookDao.observeRecentHistory()
+
+    fun observeBook(bookId: Long): Flow<BookEntity?> = bookDao.observeBook(bookId)
+
+    fun observeHistoryForBook(bookId: Long): Flow<List<ReadingHistoryEntity>> =
+        bookDao.observeHistoryForBook(bookId)
+
+    val annualReadingGoal: Flow<Int> = preferencesRepository.annualReadingGoal
+
+    val initialThemeMode: AppThemeMode
+        get() = preferencesRepository.initialThemeMode
+
+    val initialColorPalette: AppColorPalette
+        get() = preferencesRepository.initialColorPalette
+
+    val initialShelfViewMode: ShelfViewMode
+        get() = preferencesRepository.initialShelfViewMode
+
+    val themeMode: Flow<AppThemeMode> = preferencesRepository.themeMode
+
+    val colorPalette: Flow<AppColorPalette> = preferencesRepository.colorPalette
+
+    val shelfViewMode: Flow<ShelfViewMode> = preferencesRepository.shelfViewMode
+
+    val lastDriveBackupAt: Flow<Long?> = preferencesRepository.lastDriveBackupAt
+
+    val autoDriveBackupEnabled: Flow<Boolean> = preferencesRepository.autoDriveBackupEnabled
+
+    val driveAccountEmail: Flow<String?> = preferencesRepository.driveAccountEmail
+
+    suspend fun getDriveAccountEmail(): String? = preferencesRepository.getDriveAccountEmail()
+
+    suspend fun setAnnualReadingGoal(goal: Int) {
+        preferencesRepository.setAnnualReadingGoal(goal)
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        preferencesRepository.setThemeMode(mode)
+    }
+
+    suspend fun setColorPalette(palette: AppColorPalette) {
+        preferencesRepository.setColorPalette(palette)
+    }
+
+    suspend fun setShelfViewMode(mode: ShelfViewMode) {
+        preferencesRepository.setShelfViewMode(mode)
+    }
+
+    suspend fun setLastDriveBackupAt(timestampMillis: Long) {
+        preferencesRepository.setLastDriveBackupAt(timestampMillis)
+    }
+
+    suspend fun setAutoDriveBackupEnabled(enabled: Boolean) {
+        preferencesRepository.setAutoDriveBackupEnabled(enabled)
+    }
+
+    suspend fun setDriveAccountEmail(email: String?) {
+        preferencesRepository.setDriveAccountEmail(email)
+    }
+
+    suspend fun addBook(book: BookEntity, today: LocalDate = LocalDate.now()): Long {
+        val now = System.currentTimeMillis()
+        val todayEpochDay = today.toEpochDay()
+        val prepared = when (book.status) {
+            ReadingStatus.READING -> book.copy(
+                startedAt = book.startedAt ?: todayEpochDay,
+                createdAt = now,
+                updatedAt = now
+            )
+            ReadingStatus.READ -> book.copy(
+                startedAt = book.startedAt ?: todayEpochDay,
+                finishedAt = book.finishedAt ?: todayEpochDay,
+                currentPage = if (book.totalPages > 0) book.totalPages else book.currentPage,
+                currentDurationMinutes = if (book.totalDurationMinutes > 0) {
+                    book.totalDurationMinutes
+                } else {
+                    book.currentDurationMinutes
+                },
+                createdAt = now,
+                updatedAt = now
+            )
+            else -> book.copy(createdAt = now, updatedAt = now)
+        }
+        val bookId = bookDao.insertBook(prepared)
+
+        when (prepared.status) {
+            ReadingStatus.READING -> {
+                bookDao.insertHistoryEntry(
+                    ReadingHistoryEntity(
+                        bookId = bookId,
+                        recordedAt = now,
+                        pageNumber = prepared.currentPage.takeIf { it > 0 },
+                        note = "Leitura iniciada",
+                        entryType = HistoryEntryType.STARTED
+                    )
+                )
+            }
+            ReadingStatus.READ -> {
+                bookDao.insertHistoryEntry(
+                    ReadingHistoryEntity(
+                        bookId = bookId,
+                        recordedAt = now,
+                        pageNumber = prepared.totalPages.takeIf { it > 0 },
+                        percentage = 100f,
+                        note = "Leitura concluída",
+                        entryType = HistoryEntryType.FINISHED
+                    )
+                )
+            }
+            else -> Unit
+        }
+        return bookId
+    }
+
+    suspend fun updateBook(book: BookEntity) {
+        bookDao.updateBook(book.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun updateBookStatus(
+        bookId: Long,
+        newStatus: ReadingStatus,
+        today: LocalDate = LocalDate.now()
+    ) {
+        val current = bookDao.getBookById(bookId) ?: return
+        val now = System.currentTimeMillis()
+        val transition = StatusTransitionHelper.transitionStatus(
+            book = current,
+            newStatus = newStatus,
+            today = today,
+            nowMillis = now
+        )
+        bookDao.updateBook(transition.updatedBook)
+        if (newStatus == ReadingStatus.WANT_TO_READ) {
+            val startOfTodayMillis = today
+                .atStartOfDay(java.time.ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+            bookDao.deleteAutoStatusEntriesSince(bookId, startOfTodayMillis)
+        }
+        if (transition.autoHistoryType != null && transition.autoHistoryNote != null) {
+            bookDao.insertHistoryEntry(
+                ReadingHistoryEntity(
+                    bookId = bookId,
+                    recordedAt = now,
+                    pageNumber = transition.updatedBook.currentPage.takeIf { it > 0 },
+                    percentage = if (transition.updatedBook.totalPages > 0) {
+                        transition.updatedBook.progressFraction * 100f
+                    } else if (newStatus == ReadingStatus.READ) {
+                        100f
+                    } else {
+                        null
+                    },
+                    note = transition.autoHistoryNote,
+                    entryType = transition.autoHistoryType
+                )
+            )
+        }
+    }
+
+    suspend fun updateBookFormat(bookId: Long, format: BookFormat) {
+        val current = bookDao.getBookById(bookId) ?: return
+        bookDao.updateBook(current.copy(format = format, updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun updateBookTotalTarget(
+        bookId: Long,
+        totalPages: Int? = null,
+        totalDurationMinutes: Int? = null
+    ) {
+        val current = bookDao.getBookById(bookId) ?: return
+        val newTotalPages = totalPages?.coerceAtLeast(0) ?: current.totalPages
+        val newTotalDuration = totalDurationMinutes?.coerceAtLeast(0) ?: current.totalDurationMinutes
+
+        val adjustedPage = when {
+            current.status == ReadingStatus.READ && newTotalPages > 0 -> newTotalPages
+            newTotalPages > 0 -> current.currentPage.coerceIn(0, newTotalPages)
+            else -> current.currentPage
+        }
+        val adjustedDuration = when {
+            current.status == ReadingStatus.READ && newTotalDuration > 0 -> newTotalDuration
+            newTotalDuration > 0 -> current.currentDurationMinutes.coerceIn(0, newTotalDuration)
+            else -> current.currentDurationMinutes
+        }
+
+        bookDao.updateBook(
+            current.copy(
+                totalPages = newTotalPages,
+                currentPage = adjustedPage,
+                totalDurationMinutes = newTotalDuration,
+                currentDurationMinutes = adjustedDuration,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun updateBookRatingAndReview(bookId: Long, rating: Int?, reviewComment: String?) {
+        val current = bookDao.getBookById(bookId) ?: return
+        bookDao.updateBook(
+            current.copy(
+                rating = rating?.coerceIn(1, 5),
+                reviewComment = reviewComment?.trim()?.takeIf { it.isNotEmpty() },
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun updateReadingDates(bookId: Long, startedAt: Long?, finishedAt: Long?) {
+        val current = bookDao.getBookById(bookId) ?: return
+        bookDao.updateBook(
+            current.copy(
+                startedAt = startedAt,
+                finishedAt = finishedAt,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun addReadingHistoryEntry(
+        bookId: Long,
+        pageNumber: Int? = null,
+        durationMinutes: Int? = null,
+        percentage: Float? = null,
+        note: String,
+        recordedAt: Long = System.currentTimeMillis()
+    ) {
+        val book = bookDao.getBookById(bookId) ?: return
+        val (resolvedPage, resolvedDuration, resolvedPct) = if (book.isAudiobook && (durationMinutes != null || pageNumber == null)) {
+            val (dur, pct) = StatusTransitionHelper.resolveAudioProgress(
+                durationInput = durationMinutes,
+                percentageInput = percentage,
+                totalDurationMinutes = book.totalDurationMinutes
+            )
+            Triple(null, dur, pct)
+        } else {
+            val (pg, pct) = StatusTransitionHelper.resolveProgress(
+                pageInput = pageNumber,
+                percentageInput = percentage,
+                totalPages = book.totalPages
+            )
+            Triple(pg, durationMinutes, pct)
+        }
+
+        val entryType = if (resolvedPage != null || resolvedDuration != null || resolvedPct != null) {
+            HistoryEntryType.PROGRESS
+        } else {
+            HistoryEntryType.NOTE
+        }
+
+        bookDao.insertHistoryEntry(
+            ReadingHistoryEntity(
+                bookId = bookId,
+                recordedAt = recordedAt,
+                pageNumber = resolvedPage,
+                durationMinutes = resolvedDuration,
+                percentage = resolvedPct,
+                note = note.trim(),
+                entryType = entryType
+            )
+        )
+
+        bookDao.updateBook(
+            book.copy(
+                currentPage = resolvedPage ?: book.currentPage,
+                currentDurationMinutes = resolvedDuration ?: book.currentDurationMinutes,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun updateReadingHistoryEntry(entry: ReadingHistoryEntity) {
+        val book = bookDao.getBookById(entry.bookId)
+        val normalizedEntry = if (book != null) {
+            if (book.isAudiobook && (entry.durationMinutes != null || entry.pageNumber == null)) {
+                val (dur, pct) = StatusTransitionHelper.resolveAudioProgress(
+                    durationInput = entry.durationMinutes,
+                    percentageInput = entry.percentage,
+                    totalDurationMinutes = book.totalDurationMinutes
+                )
+                entry.copy(pageNumber = null, durationMinutes = dur, percentage = pct)
+            } else {
+                val (pg, pct) = StatusTransitionHelper.resolveProgress(
+                    pageInput = entry.pageNumber,
+                    percentageInput = entry.percentage,
+                    totalPages = book.totalPages
+                )
+                entry.copy(pageNumber = pg, percentage = pct)
+            }
+        } else {
+            entry
+        }
+        bookDao.updateHistoryEntry(normalizedEntry)
+        recalculateBookProgressFromHistory(entry.bookId)
+    }
+
+    suspend fun deleteReadingHistoryEntry(entryId: Long) {
+        val existing = bookDao.getHistoryEntryById(entryId)
+        bookDao.deleteHistoryEntryById(entryId)
+        if (existing != null) {
+            recalculateBookProgressFromHistory(
+                bookId = existing.bookId,
+                deletedEntryType = existing.entryType
+            )
+        }
+    }
+
+    private suspend fun recalculateBookProgressFromHistory(
+        bookId: Long,
+        deletedEntryType: HistoryEntryType? = null
+    ) {
+        val book = bookDao.getBookById(bookId) ?: return
+        val remaining = bookDao.getHistoryForBookOnce(bookId)
+
+        var newStatus = book.status
+        var newStartedAt = book.startedAt
+        var newFinishedAt = book.finishedAt
+
+        if (remaining.isEmpty()) {
+            // Entire reading history was deleted -> book has no start/finish date and reverts to WANT_TO_READ
+            newStatus = ReadingStatus.WANT_TO_READ
+            newStartedAt = null
+            newFinishedAt = null
+        } else {
+            if (deletedEntryType == HistoryEntryType.STARTED &&
+                remaining.none { it.entryType == HistoryEntryType.STARTED }
+            ) {
+                newStartedAt = null
+                if (newFinishedAt == null && newStatus == ReadingStatus.READING) {
+                    newStatus = ReadingStatus.WANT_TO_READ
+                }
+            }
+            if (deletedEntryType == HistoryEntryType.FINISHED &&
+                remaining.none { it.entryType == HistoryEntryType.FINISHED }
+            ) {
+                newFinishedAt = null
+                if (newStatus == ReadingStatus.READ) {
+                    newStatus = if (newStartedAt != null) ReadingStatus.READING else ReadingStatus.WANT_TO_READ
+                }
+            }
+            if (newStartedAt == null && newFinishedAt == null && newStatus != ReadingStatus.ABANDONED) {
+                newStatus = ReadingStatus.WANT_TO_READ
+            }
+        }
+
+        val clampedPage: Int
+        val clampedDuration: Int
+        if (newStatus == ReadingStatus.READ) {
+            clampedPage = if (book.totalPages > 0) book.totalPages else book.currentPage
+            clampedDuration = if (book.totalDurationMinutes > 0) book.totalDurationMinutes else book.currentDurationMinutes
+        } else {
+            val latestPage = remaining.firstNotNullOfOrNull { entry ->
+                entry.pageNumber ?: entry.percentage?.let { pct ->
+                    if (book.totalPages > 0) ((pct / 100f) * book.totalPages).toInt() else null
+                }
+            } ?: 0
+
+            val latestDuration = remaining.firstNotNullOfOrNull { entry ->
+                entry.durationMinutes ?: entry.percentage?.let { pct ->
+                    if (book.totalDurationMinutes > 0) ((pct / 100f) * book.totalDurationMinutes).toInt() else null
+                }
+            } ?: 0
+
+            clampedPage = if (book.totalPages > 0) latestPage.coerceIn(0, book.totalPages) else latestPage.coerceAtLeast(0)
+            clampedDuration = if (book.totalDurationMinutes > 0) {
+                latestDuration.coerceIn(0, book.totalDurationMinutes)
+            } else {
+                latestDuration.coerceAtLeast(0)
+            }
+        }
+
+        if (book.status != newStatus ||
+            book.startedAt != newStartedAt ||
+            book.finishedAt != newFinishedAt ||
+            book.currentPage != clampedPage ||
+            book.currentDurationMinutes != clampedDuration
+        ) {
+            bookDao.updateBook(
+                book.copy(
+                    status = newStatus,
+                    startedAt = newStartedAt,
+                    finishedAt = newFinishedAt,
+                    currentPage = clampedPage,
+                    currentDurationMinutes = clampedDuration,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    suspend fun deleteBook(bookId: Long) {
+        bookDao.deleteBookById(bookId)
+    }
+
+    suspend fun findByIsbn(isbn: String): BookEntity? {
+        val normalized = StatusTransitionHelper.normalizeIsbn(isbn) ?: return null
+        return bookDao.getBookByIsbn(normalized)
+    }
+
+    suspend fun exportBackupJson(): String {
+        val all = bookDao.getAllBooksWithHistory()
+        val goal = preferencesRepository.getAnnualReadingGoal()
+        return backupManager.exportToJson(all, goal)
+    }
+
+    suspend fun importBackupJson(rawJson: String): Result<Int> {
+        return backupManager.parseFromJson(rawJson).map { backup ->
+            val pairs = backup.books.map { it.toEntityPair() }
+            bookDao.replaceAllBooksWithHistory(pairs)
+            preferencesRepository.setAnnualReadingGoal(backup.annualReadingGoal)
+            backup.books.size
+        }
+    }
+}
