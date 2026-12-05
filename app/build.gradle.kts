@@ -44,6 +44,18 @@ android {
     buildFeatures {
         compose = true
     }
+
+    applicationVariants.all {
+        val variantName = name
+        outputs.all {
+            val outputImpl = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
+            outputImpl.outputFileName = if (variantName == "release") {
+                "Estante.apk"
+            } else {
+                "Estante-$variantName.apk"
+            }
+        }
+    }
 }
 
 dependencies {
