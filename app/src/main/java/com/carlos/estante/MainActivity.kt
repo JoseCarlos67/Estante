@@ -249,6 +249,7 @@ private fun EstanteApp(
                 val context = androidx.compose.ui.platform.LocalContext.current
                 StatsScreen(
                     repository = repository,
+                    lookupService = lookupService,
                     driveBackupClient = driveBackupClient,
                     themeMode = themeMode,
                     colorPalette = colorPalette,

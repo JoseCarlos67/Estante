@@ -7,6 +7,7 @@ import com.carlos.estante.data.local.model.BookFormat
 import com.carlos.estante.data.local.model.HistoryEntryType
 import com.carlos.estante.data.local.model.ReadingStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -126,8 +127,86 @@ class BackupManagerTest {
 
         assertEquals(3, result.totalBooks)
         assertEquals(1, result.addedFromRemoteCount)
+        assertTrue(result.hasRemoteChangesForLocal)
         val mergedTorto = result.mergedBackup.books.first { it.isbn == "9786580309313" }
         assertEquals(140, mergedTorto.currentPage)
         assertEquals(2, mergedTorto.history.size)
+    }
+
+    @Test
+    fun `mergeBackups reports no remote changes when local is newer than remote`() {
+        val manager = BackupManager()
+        val remote = EstanteBackup(
+            books = listOf(
+                BackupBook(
+                    title = "Dom Casmurro",
+                    authors = "Machado de Assis",
+                    isbn = "9788535914849",
+                    totalPages = 200,
+                    currentPage = 10,
+                    updatedAt = 1000L,
+                    history = listOf(
+                        BackupHistoryEntry(recordedAt = 1000L, pageNumber = 10, note = "Início")
+                    )
+                )
+            )
+        )
+        val local = EstanteBackup(
+            books = listOf(
+                BackupBook(
+                    title = "Dom Casmurro",
+                    authors = "Machado de Assis",
+                    isbn = "9788535914849",
+                    totalPages = 256,
+                    currentPage = 45,
+                    updatedAt = 2000L,
+                    history = listOf(
+                        BackupHistoryEntry(recordedAt = 1000L, pageNumber = 10, note = "Início"),
+                        BackupHistoryEntry(recordedAt = 2000L, pageNumber = 45, note = "Editado agora")
+                    )
+                )
+            )
+        )
+
+        val result = manager.mergeBackups(local = local, remote = remote)
+
+        assertFalse(result.hasRemoteChangesForLocal)
+        assertEquals(0, result.addedFromRemoteCount)
+        assertEquals(0, result.updatedFromRemoteCount)
+        assertEquals(256, result.mergedBackup.books.first().totalPages)
+    }
+
+    @Test
+    fun `mergeBackups flags remote changes when remote book is newer`() {
+        val manager = BackupManager()
+        val local = EstanteBackup(
+            books = listOf(
+                BackupBook(
+                    title = "Dom Casmurro",
+                    authors = "Machado de Assis",
+                    isbn = "9788535914849",
+                    currentPage = 10,
+                    updatedAt = 1000L
+                )
+            )
+        )
+        val remote = EstanteBackup(
+            books = listOf(
+                BackupBook(
+                    title = "Dom Casmurro",
+                    authors = "Machado de Assis",
+                    isbn = "9788535914849",
+                    currentPage = 90,
+                    updatedAt = 3000L
+                )
+            )
+        )
+
+        val result = manager.mergeBackups(local = local, remote = remote)
+
+        assertTrue(result.hasRemoteChangesForLocal)
+        assertEquals(0, result.addedFromRemoteCount)
+        assertEquals(1, result.updatedFromRemoteCount)
+        assertEquals(90, result.mergedBackup.books.first().currentPage)
     }
 }

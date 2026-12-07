@@ -7,8 +7,12 @@ import kotlinx.serialization.json.Json
 data class MergeResult(
     val mergedBackup: EstanteBackup,
     val addedFromRemoteCount: Int,
+    val updatedFromRemoteCount: Int,
     val totalBooks: Int
-)
+) {
+    val hasRemoteChangesForLocal: Boolean
+        get() = addedFromRemoteCount > 0 || updatedFromRemoteCount > 0
+}
 
 class BackupManager {
     private val json = Json {
@@ -55,7 +59,7 @@ class BackupManager {
         mergedAt: Long = System.currentTimeMillis()
     ): MergeResult {
         val mergedByKey = LinkedHashMap<String, BackupBook>()
-        var addedFromRemote = 0
+        var updatedFromRemote = 0
 
         // Start with remote books so nothing already in the Drive backup is ever lost
         remote.books.forEach { remoteBook ->
@@ -69,12 +73,19 @@ class BackupManager {
             if (existingRemote == null) {
                 mergedByKey[key] = localBook
             } else {
-                mergedByKey[key] = mergeSingleBook(localBook, existingRemote)
+                val mergedBook = mergeSingleBook(localBook, existingRemote)
+                val normalizedLocal = localBook.copy(
+                    history = localBook.history.sortedByDescending { it.recordedAt }
+                )
+                if (mergedBook != normalizedLocal) {
+                    updatedFromRemote++
+                }
+                mergedByKey[key] = mergedBook
             }
         }
 
         val localKeys = local.books.map(::bookKey).toSet()
-        addedFromRemote = remote.books.count { bookKey(it) !in localKeys }
+        val addedFromRemote = remote.books.count { bookKey(it) !in localKeys }
 
         val mergedGoal = if (local.books.isEmpty() && remote.books.isNotEmpty()) {
             remote.annualReadingGoal
@@ -92,11 +103,12 @@ class BackupManager {
         return MergeResult(
             mergedBackup = mergedBackup,
             addedFromRemoteCount = addedFromRemote,
+            updatedFromRemoteCount = updatedFromRemote,
             totalBooks = mergedBackup.books.size
         )
     }
 
-    private fun bookKey(book: BackupBook): String {
+    fun bookKey(book: BackupBook): String {
         val normalizedIsbn = book.isbn
             ?.replace("-", "")
             ?.replace(" ", "")

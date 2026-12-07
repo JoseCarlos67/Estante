@@ -75,6 +75,7 @@ import com.carlos.estante.data.local.AppThemeMode
 import com.carlos.estante.data.local.UserPreferencesRepository
 import com.carlos.estante.data.local.model.BookFormat
 import com.carlos.estante.data.local.model.ReadingStatus
+import com.carlos.estante.data.remote.BookLookupService
 import com.carlos.estante.data.repository.BookRepository
 import com.carlos.estante.domain.StatsCalculator
 import com.carlos.estante.ui.components.EditorialCard
@@ -99,6 +100,7 @@ private enum class PendingDriveAction { UPLOAD, RESTORE, ENABLE_AUTO }
 @Composable
 fun StatsScreen(
     repository: BookRepository,
+    lookupService: BookLookupService,
     driveBackupClient: GoogleDriveBackupClient,
     themeMode: AppThemeMode,
     colorPalette: AppColorPalette,
@@ -125,6 +127,7 @@ fun StatsScreen(
     var showRestoreDriveConfirm by remember { mutableStateOf(false) }
     var isDriveBusy by remember { mutableStateOf(false) }
     var pendingDriveAction by rememberSaveable { mutableStateOf<PendingDriveAction?>(null) }
+    var csvImportProgress by remember { mutableStateOf<String?>(null) }
     val ext = EstanteThemeColors.extended
 
     fun executeDriveAction(action: PendingDriveAction, accessToken: String, knownEmail: String? = null) {
@@ -316,6 +319,48 @@ fun StatsScreen(
                     snackbarHostState.showSnackbar("Backup restaurado: $count livros importados.")
                 }.onFailure { err ->
                     snackbarHostState.showSnackbar("Erro ao importar backup: ${err.message}")
+                }
+            }
+        }
+    }
+
+    val importCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                csvImportProgress = "Lendo arquivo CSV..."
+                val importResult = runCatching {
+                    val rawCsv = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            ?: error("Não foi possível ler o arquivo CSV")
+                    }
+                    repository.importFromCsv(rawCsv).getOrThrow()
+                }
+
+                importResult.onSuccess { summary ->
+                    val parts = buildList {
+                        if (summary.addedCount > 0) add("${summary.addedCount} novos")
+                        if (summary.updatedCount > 0) add("${summary.updatedCount} atualizados")
+                        if (summary.skippedCount > 0) add("${summary.skippedCount} já existentes")
+                    }.joinToString(", ")
+
+                    if (summary.importedBookIds.isNotEmpty()) {
+                        csvImportProgress = "Buscando capas e páginas (0/${summary.importedBookIds.size})..."
+                        runCatching {
+                            repository.enrichImportedBooks(
+                                bookIds = summary.importedBookIds,
+                                lookupService = lookupService
+                            ) { done, total ->
+                                csvImportProgress = "Buscando capas e páginas ($done/$total)..."
+                            }
+                        }
+                    }
+                    csvImportProgress = null
+                    snackbarHostState.showSnackbar("Skoob/CSV importado: ${parts.ifBlank { "nenhuma alteração" }}.")
+                }.onFailure { err ->
+                    csvImportProgress = null
+                    snackbarHostState.showSnackbar("Erro ao importar CSV: ${err.message}")
                 }
             }
         }
@@ -900,6 +945,70 @@ fun StatsScreen(
                                     maxLines = 1
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // Skoob / Goodreads CSV Importer
+            item {
+                EditorialCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Importar do Skoob / Goodreads (CSV)",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "Importe sua estante exportada em arquivo CSV. Livros já cadastrados são preservados sem duplicar e as capas e páginas são buscadas automaticamente.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.mutedText
+                        )
+                        if (csvImportProgress != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Text(
+                                    text = csvImportProgress.orEmpty(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                importCsvLauncher.launch(
+                                    arrayOf(
+                                        "text/csv",
+                                        "text/comma-separated-values",
+                                        "application/csv",
+                                        "text/plain",
+                                        "*/*"
+                                    )
+                                )
+                            },
+                            enabled = csvImportProgress == null,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                        ) {
+                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Importar arquivo CSV",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
