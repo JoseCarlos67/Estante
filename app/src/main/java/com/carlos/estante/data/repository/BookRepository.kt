@@ -616,10 +616,14 @@ class BookRepository(
                         publisher = current.publisher
                     )
 
-                val resolvedPages = if (current.totalPages > 0) {
-                    current.totalPages
-                } else {
-                    lookupMatch?.totalPages ?: 0
+                val resolvedPages = when {
+                    current.totalPages > 0 -> current.totalPages
+                    (lookupMatch?.totalPages ?: 0) > 0 -> lookupMatch!!.totalPages
+                    else -> lookupService.resolvePageCount(
+                        isbn = normalizedIsbn,
+                        title = current.title,
+                        authors = current.authors
+                    )
                 }
                 val resolvedDescription = current.description?.takeIf { it.isNotBlank() }
                     ?: lookupMatch?.description?.takeIf { it.isNotBlank() }

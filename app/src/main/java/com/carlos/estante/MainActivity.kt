@@ -148,14 +148,17 @@ private fun EstanteApp(
         autoDriveBackupCoordinator.observeAndSync()
     }
 
-    // Quietly backfill missing covers for already-cataloged books
+    // Quietly backfill missing covers and page counts for already-cataloged books
     LaunchedEffect(Unit) {
         val savedBooks = repository.observeAllBooks().first()
-        savedBooks.filter { it.coverUrl.isNullOrBlank() }.forEach { book ->
-            val foundCover = lookupService.resolveCoverUrl(book.isbn, book.title)
-            if (!foundCover.isNullOrBlank()) {
-                repository.updateBook(book.copy(coverUrl = foundCover))
-            }
+        val needsEnrichment = savedBooks.filter { book ->
+            book.coverUrl.isNullOrBlank() || (!book.isAudiobook && book.totalPages <= 0)
+        }
+        if (needsEnrichment.isNotEmpty()) {
+            repository.enrichImportedBooks(
+                bookIds = needsEnrichment.map { it.id },
+                lookupService = lookupService
+            )
         }
     }
 

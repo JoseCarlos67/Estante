@@ -68,32 +68,64 @@ class BookLookupService(
             val brasilApiBook = fetchBrasilApi(isbn)
             val googleResults = searchGoogleBooks("isbn:$isbn")
             val googleCover = googleResults.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl
+            val googlePages = googleResults.firstOrNull { it.totalPages > 0 }?.totalPages ?: 0
+
+            val openLibraryBook = if (brasilApiBook == null || brasilApiBook.totalPages <= 0 || brasilApiBook.coverUrl.isNullOrBlank()) {
+                fetchOpenLibrary(isbn)
+            } else {
+                null
+            }
 
             if (brasilApiBook != null) {
                 val resolvedCover = brasilApiBook.coverUrl?.takeIf { it.isNotBlank() }
+                    ?: openLibraryBook?.coverUrl?.takeIf { it.isNotBlank() }
                     ?: resolveCoverUrlInternal(
                         isbn = brasilApiBook.isbn ?: isbn,
                         title = brasilApiBook.title,
                         publisher = brasilApiBook.publisher,
                         preferredCover = googleCover
                     )
-                results.add(brasilApiBook.copy(coverUrl = resolvedCover))
+                val resolvedPages = when {
+                    brasilApiBook.totalPages > 0 -> brasilApiBook.totalPages
+                    (openLibraryBook?.totalPages ?: 0) > 0 -> openLibraryBook!!.totalPages
+                    googlePages > 0 -> googlePages
+                    else -> resolvePageCountInternal(
+                        isbn = brasilApiBook.isbn ?: isbn,
+                        title = brasilApiBook.title,
+                        authors = brasilApiBook.authors
+                    )
+                }
+                results.add(
+                    brasilApiBook.copy(
+                        coverUrl = resolvedCover,
+                        totalPages = resolvedPages
+                    )
+                )
             }
 
             googleResults.forEach { item ->
                 if (results.none { it.isbn == item.isbn && it.title.equals(item.title, ignoreCase = true) }) {
                     val resolvedCover = item.coverUrl?.takeIf { it.isNotBlank() }
+                        ?: openLibraryBook?.coverUrl?.takeIf { it.isNotBlank() }
                         ?: resolveCoverUrlInternal(item.isbn ?: isbn, item.title)
-                    results.add(item.copy(coverUrl = resolvedCover))
+                    val resolvedPages = when {
+                        item.totalPages > 0 -> item.totalPages
+                        (openLibraryBook?.totalPages ?: 0) > 0 -> openLibraryBook!!.totalPages
+                        else -> resolvePageCountInternal(item.isbn ?: isbn, item.title, item.authors)
+                    }
+                    results.add(item.copy(coverUrl = resolvedCover, totalPages = resolvedPages))
                 }
             }
 
-            if (results.isEmpty()) {
-                fetchOpenLibrary(isbn)?.let { ol ->
-                    val resolvedCover = ol.coverUrl?.takeIf { it.isNotBlank() }
-                        ?: resolveCoverUrlInternal(ol.isbn ?: isbn, ol.title)
-                    results.add(ol.copy(coverUrl = resolvedCover))
+            if (results.isEmpty() && openLibraryBook != null) {
+                val resolvedCover = openLibraryBook.coverUrl?.takeIf { it.isNotBlank() }
+                    ?: resolveCoverUrlInternal(openLibraryBook.isbn ?: isbn, openLibraryBook.title)
+                val resolvedPages = if (openLibraryBook.totalPages > 0) {
+                    openLibraryBook.totalPages
+                } else {
+                    resolvePageCountInternal(openLibraryBook.isbn ?: isbn, openLibraryBook.title, openLibraryBook.authors)
                 }
+                results.add(openLibraryBook.copy(coverUrl = resolvedCover, totalPages = resolvedPages))
             }
 
             results
@@ -109,6 +141,67 @@ class BookLookupService(
         publisher: String? = null
     ): String? = withContext(Dispatchers.IO) {
         resolveCoverUrlInternal(isbn = isbn, title = title, publisher = publisher)
+    }
+
+    /**
+     * Public page-count resolver used to backfill missing totalPages (via Open Library ISBN API
+     * and Open Library search `number_of_pages_median`).
+     */
+    suspend fun resolvePageCount(
+        isbn: String?,
+        title: String,
+        authors: String? = null
+    ): Int = withContext(Dispatchers.IO) {
+        resolvePageCountInternal(isbn = isbn, title = title, authors = authors)
+    }
+
+    private fun resolvePageCountInternal(
+        isbn: String?,
+        title: String,
+        authors: String? = null
+    ): Int {
+        // 1. Open Library exact ISBN lookup
+        val cleanIsbn = isbn?.let { StatusTransitionHelper.normalizeIsbn(it) }
+        if (cleanIsbn != null) {
+            val exactPages = fetchOpenLibrary(cleanIsbn)?.totalPages ?: 0
+            if (exactPages > 0) return exactPages
+        }
+
+        // 2. Clean title (remove series tags like "(O Senhor dos Anéis #1)" or subtitles)
+        val cleanTitle = cleanTitleForSearch(title)
+        if (cleanTitle.isEmpty()) return 0
+
+        val primaryAuthor = authors
+            ?.substringBefore(",")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.equals("Autor desconhecido", ignoreCase = true) }
+
+        if (primaryAuthor != null) {
+            fetchOpenLibraryPagesByQuery("$cleanTitle $primaryAuthor")?.let { if (it > 0) return it }
+        }
+        fetchOpenLibraryPagesByQuery(cleanTitle)?.let { if (it > 0) return it }
+
+        return 0
+    }
+
+    private fun cleanTitleForSearch(rawTitle: String): String {
+        return rawTitle
+            .replace(Regex("""\s*\([^)]*\)"""), "")
+            .substringBefore(":")
+            .replace(Regex("""#\d+"""), "")
+            .trim()
+            .ifBlank { rawTitle.trim() }
+    }
+
+    private fun fetchOpenLibraryPagesByQuery(query: String): Int? {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val url = "https://openlibrary.org/search.json?q=$encoded&fields=title,number_of_pages_median&limit=5"
+        val body = executeGet(url) ?: return null
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        val docs = root["docs"]?.jsonArray ?: return null
+        return docs.firstNotNullOfOrNull { doc ->
+            doc.jsonObject["number_of_pages_median"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 }
+        }
     }
 
     private fun resolveCoverUrlInternal(
@@ -129,7 +222,7 @@ class BookLookupService(
         }
 
         // 2. Open Library Search by title + publisher first, then title only
-        val mainTitle = title.substringBefore(":").trim().ifBlank { title.trim() }
+        val mainTitle = cleanTitleForSearch(title)
         if (mainTitle.isNotEmpty()) {
             if (!publisher.isNullOrBlank()) {
                 fetchOpenLibraryCoverByQuery("$mainTitle $publisher")?.let { return it }
@@ -196,7 +289,8 @@ class BookLookupService(
 
     private fun executeOpenLibrarySearch(query: String): List<BookSearchResult> {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = "https://openlibrary.org/search.json?q=$encoded&limit=12"
+        val fields = "title,author_name,isbn,publisher,first_publish_year,number_of_pages_median,cover_i"
+        val url = "https://openlibrary.org/search.json?q=$encoded&fields=$fields&limit=12"
         val body = executeGet(url) ?: return emptyList()
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return emptyList()
         val docs = root["docs"]?.jsonArray ?: return emptyList()
