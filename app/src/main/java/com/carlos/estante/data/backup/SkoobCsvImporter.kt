@@ -97,9 +97,11 @@ class SkoobCsvImporter {
                 .toIntOrNull()
                 ?.coerceAtLeast(0) ?: 0
 
-            val rating = parseRating(row.col("my rating", "rating", "nota", "avaliacao", "avaliação"))
+            val ratingRaw = row.col("my rating", "rating", "nota", "avaliacao", "avaliação")
             val review = row.col("my review", "review", "resenha", "comentario", "comentário")
                 .takeIf { it.isNotBlank() }
+            val halfStarRating = extractSkoobHalfStarFromReview(review) ?: parseHalfStarRating(ratingRaw)
+            val rating = halfStarRating?.let { kotlin.math.round(it).toInt().coerceIn(1, 5) }
 
             val dateRead = parseDate(row.col("date read", "data de leitura", "data leitura", "finished"))
             val dateAdded = parseDate(row.col("date added", "data adicionada", "added"))
@@ -107,6 +109,15 @@ class SkoobCsvImporter {
             val primaryShelf = row.col("exclusive shelf", "shelves", "shelf", "status", "estante")
             val secondaryShelves = row.col("bookshelves", "prateleiras", "tags")
             val status = resolveStatus(primaryShelf, secondaryShelves, dateRead != null)
+
+            val allShelfTokens = "$primaryShelf $secondaryShelves"
+                .lowercase()
+                .split(',', ';', ' ', '\t')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            val isFavorite = allShelfTokens.any { it in setOf("skoob-favoritos", "favoritos", "favorites", "favorite") }
+            val isOwned = allShelfTokens.any { it in setOf("skoob-tenho", "tenho", "owned") }
+            val customTags = extractCustomTags(secondaryShelves)
 
             val binding = row.col("binding", "format", "formato")
             val format = resolveFormat(binding, chosenRawIsbn)
@@ -129,7 +140,11 @@ class SkoobCsvImporter {
                 format = format,
                 status = status,
                 rating = rating,
+                halfStarRating = halfStarRating,
                 reviewComment = review,
+                isFavorite = isFavorite,
+                isOwned = isOwned,
+                tags = customTags,
                 startedAt = startedAt,
                 finishedAt = finishedAt,
                 createdAt = dateAdded?.toEpochMillis() ?: nowMillis,
@@ -209,12 +224,114 @@ class SkoobCsvImporter {
         }
     }
 
-    private fun parseRating(raw: String): Int? {
+    private fun parseHalfStarRating(raw: String): Float? {
         if (raw.isBlank()) return null
         val normalized = raw.replace(',', '.')
-        val numeric = normalized.toDoubleOrNull() ?: return null
-        val rounded = kotlin.math.round(numeric).toInt()
-        return if (rounded in 1..5) rounded else null
+        val numeric = normalized.toFloatOrNull() ?: return null
+        if (numeric <= 0f) return null
+        val snapped = (kotlin.math.round(numeric * 2f) / 2f).coerceIn(0.5f, 5f)
+        return snapped
+    }
+
+    private fun extractSkoobHalfStarFromReview(review: String?): Float? {
+        if (review.isNullOrBlank()) return null
+        val match = Regex("""Nota original no Skoob:\s*([0-5](?:[.,]5)?)/5""", RegexOption.IGNORE_CASE)
+            .find(review) ?: return null
+        return parseHalfStarRating(match.groupValues[1])
+    }
+
+    private fun extractCustomTags(secondaryShelves: String): String {
+        if (secondaryShelves.isBlank()) return ""
+        val ignored = setOf(
+            "read", "to-read", "currently-reading", "abandoned", "did-not-finish", "dnf",
+            "skoob-favoritos", "skoob-tenho", "skoob-abandonados", "skoob-lidos", "skoob-lendo",
+            "skoob-quero-ler", "skoob-vou-ler", "favoritos", "favorites", "favorite", "tenho", "owned"
+        )
+        return secondaryShelves
+            .split(',', ';')
+            .flatMap { part ->
+                if (part.trim().startsWith("skoob-", ignoreCase = true)) {
+                    part.trim().split(' ')
+                } else {
+                    listOf(part.trim())
+                }
+            }
+            .map { it.trim().removePrefix("skoob-") }
+            .filter { it.isNotEmpty() && it.lowercase() !in ignored && "skoob-${it.lowercase()}" !in ignored }
+            .distinctBy { it.lowercase() }
+            .joinToString(", ")
+    }
+
+    fun exportToCsv(books: List<BookEntity>): String {
+        val header = listOf(
+            "Title",
+            "Author",
+            "ISBN",
+            "My Rating",
+            "Publisher",
+            "Binding",
+            "Number of Pages",
+            "Year Published",
+            "Date Read",
+            "Date Added",
+            "Exclusive Shelf",
+            "Bookshelves",
+            "Favorite",
+            "Owned",
+            "Rereads",
+            "Lent To",
+            "My Review"
+        ).joinToString(",")
+
+        val rows = books.map { book ->
+            val shelf = when (book.status) {
+                ReadingStatus.READ -> "read"
+                ReadingStatus.READING -> "currently-reading"
+                ReadingStatus.WANT_TO_READ -> "to-read"
+                ReadingStatus.ABANDONED -> "abandoned"
+            }
+            val bookshelves = buildList {
+                if (book.isFavorite) add("favoritos")
+                if (book.isOwned) add("tenho")
+                addAll(book.tagList)
+            }.joinToString(", ")
+            val ratingText = book.effectiveRating?.let { r ->
+                if (r % 1f == 0f) r.toInt().toString() else r.toString()
+            }.orEmpty()
+            val dateRead = book.finishedAt?.let { LocalDate.ofEpochDay(it).toString() }.orEmpty()
+            val dateAdded = java.time.Instant.ofEpochMilli(book.createdAt)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate()
+                .toString()
+
+            listOf(
+                book.title,
+                book.authors,
+                book.isbn.orEmpty(),
+                ratingText,
+                book.publisher.orEmpty(),
+                book.format.label,
+                if (book.totalPages > 0) book.totalPages.toString() else "",
+                book.publishedYear.orEmpty(),
+                dateRead,
+                dateAdded,
+                shelf,
+                bookshelves,
+                if (book.isFavorite) "Sim" else "Não",
+                if (book.isOwned) "Sim" else "Não",
+                book.rereadCount.toString(),
+                book.lentTo.orEmpty(),
+                book.reviewComment.orEmpty()
+            ).joinToString(",") { escapeCsvField(it) }
+        }
+
+        return (listOf(header) + rows).joinToString("\n")
+    }
+
+    private fun escapeCsvField(value: String): String {
+        val needsQuotes = value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
+        if (!needsQuotes) return value
+        return "\"${value.replace("\"", "\"\"")}\""
     }
 
     private fun parseDate(raw: String): LocalDate? {

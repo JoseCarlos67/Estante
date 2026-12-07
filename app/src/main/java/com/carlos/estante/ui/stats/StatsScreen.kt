@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -63,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -83,6 +85,7 @@ import com.carlos.estante.ui.components.formatDurationMinutes
 import com.carlos.estante.ui.components.formatEpochMillis
 import com.carlos.estante.ui.components.formatEpochMillisDateOnly
 import com.carlos.estante.ui.components.icon
+import com.carlos.estante.ui.share.WrappedImageRenderer
 import com.carlos.estante.ui.theme.EstanteThemeColors
 import com.carlos.estante.ui.theme.previewColors
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
@@ -117,7 +120,9 @@ fun StatsScreen(
     val autoDriveBackupEnabled by repository.autoDriveBackupEnabled.collectAsStateWithLifecycle(initialValue = false)
     val driveAccountEmail by repository.driveAccountEmail.collectAsStateWithLifecycle(initialValue = null)
     val currentYear = remember { LocalDate.now().year }
-    val stats = remember(books, currentYear) { StatsCalculator.calculate(books, currentYear) }
+    val stats = remember(books, recentHistory, currentYear) {
+        StatsCalculator.calculate(books, currentYear, recentHistory)
+    }
     val booksById = remember(books) { books.associateBy { it.id } }
 
     val context = LocalContext.current
@@ -126,6 +131,7 @@ fun StatsScreen(
     var showGoalDialog by remember { mutableStateOf(false) }
     var showRestoreDriveConfirm by remember { mutableStateOf(false) }
     var isDriveBusy by remember { mutableStateOf(false) }
+    var isSharingWrapped by remember { mutableStateOf(false) }
     var pendingDriveAction by rememberSaveable { mutableStateOf<PendingDriveAction?>(null) }
     var csvImportProgress by remember { mutableStateOf<String?>(null) }
     val ext = EstanteThemeColors.extended
@@ -327,6 +333,27 @@ fun StatsScreen(
                     snackbarHostState.showSnackbar("Backup restaurado: $count livros importados.")
                 }.onFailure { err ->
                     snackbarHostState.showSnackbar("Erro ao importar backup: ${err.message}")
+                }
+            }
+        }
+    }
+
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val csv = repository.exportCsv()
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { stream ->
+                            stream.write(csv.toByteArray(Charsets.UTF_8))
+                        } ?: error("Não foi possível gravar o arquivo CSV")
+                    }
+                }.onSuccess {
+                    snackbarHostState.showSnackbar("Estante exportada em CSV com sucesso!")
+                }.onFailure { err ->
+                    snackbarHostState.showSnackbar("Erro ao exportar CSV: ${err.message}")
                 }
             }
         }
@@ -672,6 +699,157 @@ fun StatsScreen(
                 }
             }
 
+            // Ritmo, Destaques & Retrospectiva Anual (Wrapped)
+            item {
+                val primaryArgb = MaterialTheme.colorScheme.primary.toArgb()
+                EditorialCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Ritmo e destaques ($currentYear)",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            val avgRatingLabel = stats.averageRatingThisYear?.let {
+                                String.format(java.util.Locale("pt", "BR"), "%.1f ★", it)
+                            } ?: stats.averageRatingAllTime?.let {
+                                String.format(java.util.Locale("pt", "BR"), "%.1f ★", it)
+                            }
+                            if (avgRatingLabel != null) {
+                                Text(
+                                    text = "Média $avgRatingLabel",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Ritmo diário", style = MaterialTheme.typography.labelSmall, color = ext.mutedText)
+                                Text(
+                                    text = String.format(java.util.Locale("pt", "BR"), "%.1f págs/dia", stats.averagePagesPerDay),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Média mensal", style = MaterialTheme.typography.labelSmall, color = ext.mutedText)
+                                Text(
+                                    text = String.format(java.util.Locale("pt", "BR"), "%.1f livros/mês", stats.averageBooksPerMonth),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Sequência", style = MaterialTheme.typography.labelSmall, color = ext.mutedText)
+                                Text(
+                                    text = "${stats.currentStreakDays}d (máx ${stats.longestStreakDays}d)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        if (stats.topAuthors.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Autores mais lidos", style = MaterialTheme.typography.labelSmall, color = ext.mutedText)
+                                stats.topAuthors.take(3).forEach { (author, count) ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = author,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = if (count == 1) "1 livro" else "$count livros",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ext.mutedText
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (stats.topPublishers.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Editoras mais lidas", style = MaterialTheme.typography.labelSmall, color = ext.mutedText)
+                                stats.topPublishers.take(3).forEach { (publisher, count) ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = publisher,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = if (count == 1) "1 livro" else "$count livros",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ext.mutedText
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                if (!isSharingWrapped) {
+                                    isSharingWrapped = true
+                                    scope.launch {
+                                        WrappedImageRenderer.renderAndShare(context, stats, primaryArgb)
+                                            .onFailure { err ->
+                                                snackbarHostState.showSnackbar("Erro ao gerar retrospectiva: ${err.message}")
+                                            }
+                                        isSharingWrapped = false
+                                    }
+                                }
+                            },
+                            enabled = !isSharingWrapped,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                        ) {
+                            if (isSharingWrapped) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            } else {
+                                Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Compartilhar Retrospectiva $currentYear",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
             // Breakdown by format & status (equal height)
             item {
                 Row(
@@ -966,11 +1144,11 @@ fun StatsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Importar do Skoob / Goodreads (CSV)",
+                            text = "Skoob / Goodreads / Planilha (CSV)",
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "Importe sua estante exportada em arquivo CSV. Livros já cadastrados são preservados sem duplicar e as capas e páginas são buscadas automaticamente.",
+                            text = "Exporte sua estante em CSV para planilhas ou importe do Skoob/Goodreads. Livros já cadastrados são preservados e capas/páginas são buscadas automaticamente.",
                             style = MaterialTheme.typography.bodySmall,
                             color = ext.mutedText
                         )
@@ -990,33 +1168,50 @@ fun StatsScreen(
                                 )
                             }
                         }
-                        OutlinedButton(
-                            onClick = {
-                                importCsvLauncher.launch(
-                                    arrayOf(
-                                        "text/csv",
-                                        "text/comma-separated-values",
-                                        "application/csv",
-                                        "text/plain",
-                                        "*/*"
-                                    )
-                                )
-                            },
-                            enabled = csvImportProgress == null,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, ext.cardBorder),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(42.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Importar arquivo CSV",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Button(
+                                onClick = {
+                                    exportCsvLauncher.launch("estante-${LocalDate.now()}.csv")
+                                },
+                                enabled = csvImportProgress == null,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                            ) {
+                                Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Exportar CSV", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    importCsvLauncher.launch(
+                                        arrayOf(
+                                            "text/csv",
+                                            "text/comma-separated-values",
+                                            "application/csv",
+                                            "text/plain",
+                                            "*/*"
+                                        )
+                                    )
+                                },
+                                enabled = csvImportProgress == null,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, ext.cardBorder),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                            ) {
+                                Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Importar CSV", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }

@@ -25,8 +25,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -39,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -81,7 +87,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BookDetailScreen(
     bookId: Long,
@@ -100,6 +106,9 @@ fun BookDetailScreen(
     var showAddHistoryDialog by remember { mutableStateOf(false) }
     var showEditCommentDialog by remember { mutableStateOf(false) }
     var showEditTotalDialog by remember { mutableStateOf(false) }
+    var showAddTagDialog by remember { mutableStateOf(false) }
+    var showLoanDialog by remember { mutableStateOf(false) }
+    var showRereadConfirm by remember { mutableStateOf(false) }
     var editingHistoryEntry by remember { mutableStateOf<ReadingHistoryEntity?>(null) }
     var datePickerTarget by remember { mutableStateOf<DateTarget?>(null) }
 
@@ -156,6 +165,19 @@ fun BookDetailScreen(
                         )
                     }
                     Row {
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    repository.toggleFavorite(bookId)
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (currentBook.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                contentDescription = if (currentBook.isFavorite) "Remover dos favoritos" else "Favoritar",
+                                tint = if (currentBook.isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground
+                            )
+                        }
                         IconButton(onClick = { onGeneratePost(bookId) }) {
                             Icon(
                                 imageVector = Icons.Filled.Share,
@@ -259,11 +281,48 @@ fun BookDetailScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // Subtle Abandoned option
+                        // Subtle Reread + Abandoned options
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (currentBook.status == ReadingStatus.READ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clickable { showRereadConfirm = true }
+                                        .padding(vertical = 2.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Replay,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (currentBook.rereadCount > 0) {
+                                            "Iniciar releitura (${currentBook.rereadCount}x)"
+                                        } else {
+                                            "Iniciar releitura"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            } else if (currentBook.rereadCount > 0) {
+                                Text(
+                                    text = "Releitura #${currentBook.rereadCount}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ext.tealAccent,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.width(1.dp))
+                            }
+
                             val isAbandoned = currentBook.status == ReadingStatus.ABANDONED
                             Text(
                                 text = if (isAbandoned) "Marcado como abandonado" else "Marcar como abandonado",
@@ -451,8 +510,8 @@ fun BookDetailScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (currentBook.rating != null) {
-                                StarRatingBar(rating = currentBook.rating, starSize = 20.dp)
+                            if (currentBook.effectiveRating != null) {
+                                StarRatingBar(rating = currentBook.effectiveRating, starSize = 20.dp)
                             }
                             Text(
                                 text = currentBook.reviewComment?.takeIf { it.isNotBlank() }
@@ -464,6 +523,127 @@ fun BookDetailScreen(
                                     MaterialTheme.colorScheme.onSurface
                                 }
                             )
+                        }
+                    }
+                }
+            }
+
+            // Organização (Posse, Tags personalizadas) & Empréstimos
+            item {
+                EditorialCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Tags e empréstimo",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            FilterChip(
+                                selected = currentBook.isOwned,
+                                onClick = {
+                                    scope.launch { repository.toggleOwned(currentBook.id) }
+                                },
+                                label = {
+                                    Text(
+                                        text = if (currentBook.isOwned) "Tenho na estante" else "Marcar que tenho",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            )
+                        }
+
+                        // Custom tags
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            currentBook.tagList.forEach { tag ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = {
+                                        val remaining = currentBook.tagList.filterNot { it.equals(tag, ignoreCase = true) }
+                                        scope.launch { repository.updateBookTags(currentBook.id, remaining) }
+                                    },
+                                    label = { Text(tag, style = MaterialTheme.typography.labelSmall) },
+                                    trailingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = "Remover tag $tag",
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                )
+                            }
+                            FilterChip(
+                                selected = false,
+                                onClick = { showAddTagDialog = true },
+                                label = { Text("+ Tag", style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+
+                        HorizontalDivider(color = ext.cardBorder, thickness = 1.dp)
+
+                        // Empréstimo
+                        if (currentBook.isLent) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Person,
+                                        contentDescription = null,
+                                        tint = ext.tealAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = "Emprestado para ${currentBook.lentTo}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        currentBook.lentAt?.let { date ->
+                                            Text(
+                                                text = "Desde ${formatEpochDay(date)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ext.mutedText
+                                            )
+                                        }
+                                    }
+                                }
+                                TextButton(
+                                    onClick = {
+                                        scope.launch {
+                                            repository.updateBookLoan(currentBook.id, null, null)
+                                            snackbarHostState.showSnackbar("Devolução registrada")
+                                        }
+                                    }
+                                ) {
+                                    Text("Devolvido")
+                                }
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { showLoanDialog = true },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, ext.cardBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Registrar empréstimo", style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
                 }
@@ -561,7 +741,7 @@ fun BookDetailScreen(
 
     val currentBook = book
     if (showEditCommentDialog && currentBook != null) {
-        var ratingDraft by remember(currentBook.rating) { mutableStateOf(currentBook.rating) }
+        var ratingDraft by remember(currentBook.effectiveRating) { mutableStateOf(currentBook.effectiveRating) }
         var commentDraft by remember(currentBook.reviewComment) {
             mutableStateOf(currentBook.reviewComment.orEmpty())
         }
@@ -569,8 +749,8 @@ fun BookDetailScreen(
             onDismissRequest = { showEditCommentDialog = false },
             title = { Text("Comentário e avaliação") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Sua avaliação:", style = MaterialTheme.typography.labelMedium)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Sua avaliação (toque 2x na estrela para meia estrela):", style = MaterialTheme.typography.labelMedium)
                     StarRatingBar(
                         rating = ratingDraft,
                         onRatingChange = { ratingDraft = it },
@@ -604,6 +784,108 @@ fun BookDetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEditCommentDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    if (showAddTagDialog && currentBook != null) {
+        var tagInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddTagDialog = false },
+            title = { Text("Adicionar tag") },
+            text = {
+                OutlinedTextField(
+                    value = tagInput,
+                    onValueChange = { tagInput = it },
+                    label = { Text("Ex.: Ficção Científica, Clássicos") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleaned = tagInput.trim()
+                        if (cleaned.isNotEmpty()) {
+                            val updated = currentBook.tagList + cleaned
+                            scope.launch { repository.updateBookTags(currentBook.id, updated) }
+                        }
+                        showAddTagDialog = false
+                    }
+                ) {
+                    Text("Adicionar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddTagDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    if (showLoanDialog && currentBook != null) {
+        var borrowerInput by remember { mutableStateOf(currentBook.lentTo.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { showLoanDialog = false },
+            title = { Text("Registrar empréstimo") },
+            text = {
+                OutlinedTextField(
+                    value = borrowerInput,
+                    onValueChange = { borrowerInput = it },
+                    label = { Text("Para quem você emprestou?") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleaned = borrowerInput.trim()
+                        if (cleaned.isNotEmpty()) {
+                            scope.launch {
+                                repository.updateBookLoan(currentBook.id, cleaned, LocalDate.now().toEpochDay())
+                                snackbarHostState.showSnackbar("Empréstimo registrado para $cleaned")
+                            }
+                        }
+                        showLoanDialog = false
+                    }
+                ) {
+                    Text("Salvar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLoanDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    if (showRereadConfirm && currentBook != null) {
+        AlertDialog(
+            onDismissRequest = { showRereadConfirm = false },
+            title = { Text("Iniciar releitura?") },
+            text = {
+                Text("O progresso será reiniciado para 0%, o status mudará para Lendo com data de início hoje e seu histórico anterior será preservado.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRereadConfirm = false
+                        scope.launch {
+                            repository.startReread(currentBook.id)
+                            snackbarHostState.showSnackbar("Releitura iniciada!")
+                        }
+                    }
+                ) {
+                    Text("Iniciar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRereadConfirm = false }) {
                     Text("Cancelar")
                 }
             }

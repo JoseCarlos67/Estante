@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.BrightnessAuto
@@ -94,14 +95,25 @@ import java.time.format.DateTimeFormatter
 
 private enum class ShelfFilter(val label: String) {
     ALL("Todos"),
+    FAVORITES("Favoritos"),
     READING("Lendo"),
     READ("Lido"),
     WANT_TO_READ("Quero ler"),
+    LENT("Emprestados"),
     PHYSICAL("Físico"),
     KINDLE("Kindle"),
     MOBILE("Celular"),
     AUDIOBOOK("Audiobook"),
     ABANDONED("Abandonado")
+}
+
+private enum class LibrarySortOrder(val label: String) {
+    RECENT("Recentes"),
+    TITLE_ASC("Título (A–Z)"),
+    AUTHOR_ASC("Autor (A–Z)"),
+    HIGHEST_RATING("Melhor nota"),
+    FINISHED_DESC("Data de conclusão"),
+    MOST_PAGES("Mais páginas")
 }
 
 private fun bookYears(book: BookEntity): Set<Int> {
@@ -132,6 +144,8 @@ fun LibraryScreen(
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var activeFilter by rememberSaveable { mutableStateOf(ShelfFilter.ALL) }
+    var sortOrder by rememberSaveable { mutableStateOf(LibrarySortOrder.RECENT) }
+    var showSortMenu by remember { mutableStateOf(false) }
     var selectedYear by rememberSaveable { mutableStateOf<Int?>(null) }
     var showYearMenu by remember { mutableStateOf(false) }
     var quickNoteBook by remember { mutableStateOf<BookEntity?>(null) }
@@ -145,16 +159,20 @@ fun LibraryScreen(
     val effectiveSelectedYear = selectedYear?.takeIf { it in availableYears }
     val todayFormatted = remember { LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }
 
-    val filteredBooks = remember(books, searchQuery, activeFilter, effectiveSelectedYear) {
-        books.filter { book ->
+    val filteredBooks = remember(books, searchQuery, activeFilter, effectiveSelectedYear, sortOrder) {
+        val filtered = books.filter { book ->
             val matchesQuery = searchQuery.isBlank() ||
                 book.title.contains(searchQuery, ignoreCase = true) ||
                 book.authors.contains(searchQuery, ignoreCase = true) ||
+                book.tags.contains(searchQuery, ignoreCase = true) ||
+                (book.lentTo?.contains(searchQuery, ignoreCase = true) == true) ||
                 (book.isbn?.contains(searchQuery, ignoreCase = true) == true)
 
             val matchesFilter = when (activeFilter) {
                 ShelfFilter.ALL -> true
+                ShelfFilter.FAVORITES -> book.isFavorite
                 ShelfFilter.READING -> book.status == ReadingStatus.READING
+                ShelfFilter.LENT -> book.isLent
                 ShelfFilter.PHYSICAL -> book.format == BookFormat.PHYSICAL
                 ShelfFilter.KINDLE -> book.format == BookFormat.KINDLE
                 ShelfFilter.MOBILE -> book.format == BookFormat.MOBILE
@@ -166,6 +184,24 @@ fun LibraryScreen(
 
             val matchesYear = effectiveSelectedYear == null || effectiveSelectedYear in bookYears(book)
             matchesQuery && matchesFilter && matchesYear
+        }
+
+        when (sortOrder) {
+            LibrarySortOrder.RECENT -> filtered
+            LibrarySortOrder.TITLE_ASC -> filtered.sortedBy { it.title.lowercase() }
+            LibrarySortOrder.AUTHOR_ASC -> filtered.sortedBy { it.authors.lowercase() }
+            LibrarySortOrder.HIGHEST_RATING -> filtered.sortedWith(
+                compareByDescending<BookEntity> { it.effectiveRating ?: -1f }
+                    .thenBy { it.title.lowercase() }
+            )
+            LibrarySortOrder.FINISHED_DESC -> filtered.sortedWith(
+                compareByDescending<BookEntity> { it.finishedAt ?: Long.MIN_VALUE }
+                    .thenByDescending { it.updatedAt }
+            )
+            LibrarySortOrder.MOST_PAGES -> filtered.sortedWith(
+                compareByDescending<BookEntity> { it.totalPages }
+                    .thenBy { it.title.lowercase() }
+            )
         }
     }
 
@@ -415,38 +451,82 @@ fun LibraryScreen(
                         )
                     }
 
-                    // Compact List / Grid / 3D Shelf view toggle
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = ext.softSurface,
-                        border = BorderStroke(1.dp, ext.cardBorder)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            val toggleItems = listOf(
-                                Triple(ShelfViewMode.LIST, Icons.AutoMirrored.Filled.ViewList, "Exibir em lista"),
-                                Triple(ShelfViewMode.GRID, Icons.Filled.GridView, "Exibir em grade"),
-                                Triple(ShelfViewMode.SHELF_3D, Icons.Filled.ViewInAr, "Exibir estante 3D")
-                            )
-                            toggleItems.forEach { (mode, icon, desc) ->
-                                val selected = viewMode == mode
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else ext.softSurface,
-                                    modifier = Modifier.clickable {
-                                        scope.launch { repository.setShelfViewMode(mode) }
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = desc,
-                                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
-                                        modifier = Modifier
-                                            .padding(horizontal = 7.dp, vertical = 5.dp)
-                                            .size(18.dp)
+                        // Sort dropdown button
+                        Box {
+                            val isCustomSort = sortOrder != LibrarySortOrder.RECENT
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isCustomSort) MaterialTheme.colorScheme.primary else ext.softSurface,
+                                border = BorderStroke(1.dp, ext.cardBorder),
+                                modifier = Modifier.clickable { showSortMenu = true }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                                    contentDescription = "Ordenar acervo",
+                                    tint = if (isCustomSort) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp, vertical = 7.dp)
+                                        .size(18.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showSortMenu,
+                                onDismissRequest = { showSortMenu = false }
+                            ) {
+                                LibrarySortOrder.entries.forEach { order ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = order.label,
+                                                fontWeight = if (sortOrder == order) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        onClick = {
+                                            sortOrder = order
+                                            showSortMenu = false
+                                        }
                                     )
+                                }
+                            }
+                        }
+
+                        // Compact List / Grid / 3D Shelf view toggle
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = ext.softSurface,
+                            border = BorderStroke(1.dp, ext.cardBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                val toggleItems = listOf(
+                                    Triple(ShelfViewMode.LIST, Icons.AutoMirrored.Filled.ViewList, "Exibir em lista"),
+                                    Triple(ShelfViewMode.GRID, Icons.Filled.GridView, "Exibir em grade"),
+                                    Triple(ShelfViewMode.SHELF_3D, Icons.Filled.ViewInAr, "Exibir estante 3D")
+                                )
+                                toggleItems.forEach { (mode, icon, desc) ->
+                                    val selected = viewMode == mode
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else ext.softSurface,
+                                        modifier = Modifier.clickable {
+                                            scope.launch { repository.setShelfViewMode(mode) }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = desc,
+                                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
+                                            modifier = Modifier
+                                                .padding(horizontal = 7.dp, vertical = 5.dp)
+                                                .size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -235,15 +235,97 @@ class BookRepository(
         )
     }
 
-    suspend fun updateBookRatingAndReview(bookId: Long, rating: Int?, reviewComment: String?) {
+    suspend fun updateBookRatingAndReview(bookId: Long, rating: Float?, reviewComment: String?) {
         val current = bookDao.getBookById(bookId) ?: return
+        val snapped = rating?.let { (kotlin.math.round(it * 2f) / 2f).coerceIn(0.5f, 5f) }
         bookDao.updateBook(
             current.copy(
-                rating = rating?.coerceIn(1, 5),
+                rating = snapped?.let { kotlin.math.round(it).toInt().coerceIn(1, 5) },
+                halfStarRating = snapped,
                 reviewComment = reviewComment?.trim()?.takeIf { it.isNotEmpty() },
                 updatedAt = System.currentTimeMillis()
             )
         )
+    }
+
+    suspend fun toggleFavorite(bookId: Long) {
+        val current = bookDao.getBookById(bookId) ?: return
+        bookDao.updateBook(
+            current.copy(
+                isFavorite = !current.isFavorite,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun toggleOwned(bookId: Long) {
+        val current = bookDao.getBookById(bookId) ?: return
+        bookDao.updateBook(
+            current.copy(
+                isOwned = !current.isOwned,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun updateBookTags(bookId: Long, tags: List<String>) {
+        val current = bookDao.getBookById(bookId) ?: return
+        val cleaned = tags.map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+            .joinToString(", ")
+        bookDao.updateBook(
+            current.copy(
+                tags = cleaned,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun updateBookLoan(bookId: Long, lentTo: String?, lentAt: Long?) {
+        val current = bookDao.getBookById(bookId) ?: return
+        val cleanBorrower = lentTo?.trim()?.takeIf { it.isNotEmpty() }
+        bookDao.updateBook(
+            current.copy(
+                lentTo = cleanBorrower,
+                lentAt = if (cleanBorrower != null) (lentAt ?: LocalDate.now().toEpochDay()) else null,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun startReread(bookId: Long, today: LocalDate = LocalDate.now()) {
+        val current = bookDao.getBookById(bookId) ?: return
+        val now = System.currentTimeMillis()
+        val nextReread = current.rereadCount + 1
+        bookDao.runInTransaction {
+            bookDao.updateBook(
+                current.copy(
+                    status = ReadingStatus.READING,
+                    currentPage = 0,
+                    currentDurationMinutes = 0,
+                    rereadCount = nextReread,
+                    startedAt = today.toEpochDay(),
+                    finishedAt = null,
+                    updatedAt = now
+                )
+            )
+            bookDao.insertHistoryEntry(
+                ReadingHistoryEntity(
+                    bookId = bookId,
+                    recordedAt = now,
+                    pageNumber = 0,
+                    percentage = 0f,
+                    note = "Releitura #$nextReread iniciada",
+                    entryType = HistoryEntryType.STARTED
+                )
+            )
+        }
+    }
+
+    suspend fun exportCsv(csvImporter: SkoobCsvImporter = SkoobCsvImporter()): String {
+        val all = bookDao.getAllBooksWithHistory().map { it.book }
+        return csvImporter.exportToCsv(all)
     }
 
     suspend fun updateReadingDates(bookId: Long, startedAt: Long?, finishedAt: Long?) {
@@ -566,7 +648,11 @@ class BookRepository(
                             publishedYear = local.publishedYear ?: incoming.publishedYear,
                             totalPages = if (local.totalPages > 0) local.totalPages else incoming.totalPages,
                             rating = local.rating ?: incoming.rating,
+                            halfStarRating = local.halfStarRating ?: incoming.halfStarRating,
                             reviewComment = local.reviewComment ?: incoming.reviewComment,
+                            isFavorite = local.isFavorite || incoming.isFavorite,
+                            isOwned = local.isOwned || incoming.isOwned,
+                            tags = local.tags.ifBlank { incoming.tags },
                             finishedAt = local.finishedAt ?: incoming.finishedAt,
                             updatedAt = System.currentTimeMillis()
                         )
@@ -575,7 +661,11 @@ class BookRepository(
                             merged.publishedYear != local.publishedYear ||
                             merged.totalPages != local.totalPages ||
                             merged.rating != local.rating ||
+                            merged.halfStarRating != local.halfStarRating ||
                             merged.reviewComment != local.reviewComment ||
+                            merged.isFavorite != local.isFavorite ||
+                            merged.isOwned != local.isOwned ||
+                            merged.tags != local.tags ||
                             merged.finishedAt != local.finishedAt
 
                         if (changed) {

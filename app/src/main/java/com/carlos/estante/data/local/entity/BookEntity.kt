@@ -24,7 +24,16 @@ data class BookEntity(
     val format: BookFormat = BookFormat.PHYSICAL,
     val status: ReadingStatus = ReadingStatus.WANT_TO_READ,
     val rating: Int? = null,
+    val halfStarRating: Float? = null,
     val reviewComment: String? = null,
+    val isFavorite: Boolean = false,
+    val isOwned: Boolean = false,
+    /** Comma-separated custom tags/shelves (e.g. "Ficção Científica, Clássicos") */
+    val tags: String = "",
+    val rereadCount: Int = 0,
+    val lentTo: String? = null,
+    /** Stored as LocalDate.toEpochDay() */
+    val lentAt: Long? = null,
     /** Stored as LocalDate.toEpochDay() */
     val startedAt: Long? = null,
     /** Stored as LocalDate.toEpochDay() */
@@ -34,6 +43,19 @@ data class BookEntity(
 ) {
     val isAudiobook: Boolean
         get() = format == BookFormat.AUDIOBOOK
+
+    /** Exact star rating in 0.5 increments (0.5..5.0), falling back to legacy integer rating. */
+    val effectiveRating: Float?
+        get() = (halfStarRating ?: rating?.toFloat())?.coerceIn(0.5f, 5f)
+
+    val tagList: List<String>
+        get() = tags.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+
+    val isLent: Boolean
+        get() = !lentTo.isNullOrBlank()
 
     val progressFraction: Float
         get() = when {

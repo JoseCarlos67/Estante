@@ -53,12 +53,22 @@ class SkoobCsvImporterTest {
         val cortico = parsed.books.first { it.book.title == "O Cortiço" }
         assertEquals(BookFormat.KINDLE, cortico.book.format)
         assertEquals("Nota original no Skoob: 3,5/5.", cortico.book.reviewComment)
+        assertEquals(3.5f, cortico.book.effectiveRating)
+        assertTrue(cortico.book.isOwned)
 
         val thunderhead = parsed.books.first { it.book.title == "Thunderhead (Scythe #2)" }
         assertEquals("Simon & Schuster Books For Young Readers", thunderhead.book.publisher)
 
         val estudo = parsed.books.first { it.book.title.startsWith("Um estudo em vermelho") }
         assertEquals("Um estudo em vermelho (Coleção L&PM Pocket #82)", estudo.book.title)
+        assertEquals(4.5f, estudo.book.effectiveRating)
+
+        // Export round-trip check
+        val exportedCsv = importer.exportToCsv(parsed.books.map { it.book })
+        val reimported = importer.parse(exportedCsv).getOrThrow()
+        assertEquals(parsed.books.size, reimported.books.size)
+        val reimportedEstudo = reimported.books.first { it.book.title.startsWith("Um estudo em vermelho") }
+        assertEquals(4.5f, reimportedEstudo.book.effectiveRating)
 
         val perseguicao = parsed.books.first { it.book.title == "A Perseguição (The Chase)" }
         assertEquals(ReadingStatus.WANT_TO_READ, perseguicao.book.status)

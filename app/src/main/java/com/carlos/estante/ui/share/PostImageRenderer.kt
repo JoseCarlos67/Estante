@@ -233,10 +233,11 @@ object PostImageRenderer {
             val pillW = drawProgressPill(canvas, pctLabel, pillX, cursorY, s)
             pillX += pillW + 22f * s
         }
-        if (config.showRating && (book.rating ?: 0) > 0) {
-            drawStarsRow(canvas, book.rating ?: 0, pillX, cursorY + 8f * s, 36f * s)
+        val ratingValue = book.effectiveRating ?: 0f
+        if (config.showRating && ratingValue > 0f) {
+            drawStarsRow(canvas, ratingValue, pillX, cursorY + 8f * s, 36f * s)
         }
-        if (config.showProgress || (config.showRating && (book.rating ?: 0) > 0)) {
+        if (config.showProgress || (config.showRating && ratingValue > 0f)) {
             cursorY += 72f * s
         }
 
@@ -343,11 +344,12 @@ object PostImageRenderer {
         }
 
         // Centered Stars + Progress Pill
-        val hasStars = config.showRating && (book.rating ?: 0) > 0
+        val ratingValue = book.effectiveRating ?: 0f
+        val hasStars = config.showRating && ratingValue > 0f
         if (hasStars) {
             val starSize = 50f * s
             val totalStarsW = 5 * starSize + 4 * 12f * s
-            drawStarsRow(canvas, book.rating ?: 0, centerX - totalStarsW / 2f, cursorY, starSize)
+            drawStarsRow(canvas, ratingValue, centerX - totalStarsW / 2f, cursorY, starSize)
             cursorY += starSize + 30f * s
         }
 
@@ -480,7 +482,7 @@ object PostImageRenderer {
 
     private fun drawStarsRow(
         canvas: Canvas,
-        rating: Int,
+        rating: Float,
         startX: Float,
         topY: Float,
         starSize: Float
@@ -495,9 +497,23 @@ object PostImageRenderer {
         }
         var x = startX
         val baseline = topY + starSize * 0.82f
+        val glyphWidth = filledPaint.measureText("★")
         for (i in 1..5) {
-            val isFilled = i <= rating
-            canvas.drawText(if (isFilled) "★" else "☆", x, baseline, if (isFilled) filledPaint else emptyPaint)
+            when {
+                rating >= i.toFloat() -> {
+                    canvas.drawText("★", x, baseline, filledPaint)
+                }
+                rating >= i - 0.5f -> {
+                    canvas.drawText("☆", x, baseline, emptyPaint)
+                    canvas.save()
+                    canvas.clipRect(x, topY, x + glyphWidth / 2f, topY + starSize * 1.2f)
+                    canvas.drawText("★", x, baseline, filledPaint)
+                    canvas.restore()
+                }
+                else -> {
+                    canvas.drawText("☆", x, baseline, emptyPaint)
+                }
+            }
             x += starSize * 1.05f
         }
     }

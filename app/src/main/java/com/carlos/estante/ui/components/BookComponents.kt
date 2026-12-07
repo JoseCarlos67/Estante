@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.StarHalf
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Star
@@ -225,13 +226,15 @@ fun BookCover(
 
 @Composable
 fun StarRatingBar(
-    rating: Int?,
-    onRatingChange: ((Int?) -> Unit)? = null,
+    rating: Float?,
+    onRatingChange: ((Float?) -> Unit)? = null,
     starSize: Dp = 24.dp,
+    showNumericLabel: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val activeColor = Color(0xFFD4922A)
     val inactiveColor = MaterialTheme.colorScheme.outline
+    val current = rating ?: 0f
 
     Row(
         modifier = modifier,
@@ -239,22 +242,48 @@ fun StarRatingBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         for (star in 1..5) {
-            val isFilled = (rating ?: 0) >= star
+            val fullValue = star.toFloat()
+            val halfValue = star - 0.5f
+            val iconVector = when {
+                current >= fullValue -> Icons.Filled.Star
+                current >= halfValue -> Icons.AutoMirrored.Filled.StarHalf
+                else -> Icons.Outlined.StarOutline
+            }
+            val isHighlighted = current >= halfValue
             Icon(
-                imageVector = if (isFilled) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                imageVector = iconVector,
                 contentDescription = "$star estrelas",
-                tint = if (isFilled) activeColor else inactiveColor,
+                tint = if (isHighlighted) activeColor else inactiveColor,
                 modifier = Modifier
                     .size(starSize)
                     .then(
                         if (onRatingChange != null) {
                             Modifier.clickable {
-                                onRatingChange(if (rating == star) null else star)
+                                val next = when {
+                                    current == fullValue -> halfValue
+                                    current == halfValue && star == 1 -> null
+                                    else -> fullValue
+                                }
+                                onRatingChange(next)
                             }
                         } else {
                             Modifier
                         }
                     )
+            )
+        }
+        if (showNumericLabel && rating != null && rating > 0f) {
+            Spacer(modifier = Modifier.width(4.dp))
+            val formatted = if (rating % 1f == 0f) {
+                "${rating.toInt()},0"
+            } else {
+                String.format(java.util.Locale("pt", "BR"), "%.1f", rating)
+            }
+            Text(
+                text = formatted,
+                style = MaterialTheme.typography.labelMedium,
+                color = activeColor,
+                fontWeight = FontWeight.Bold
             )
         }
     }
