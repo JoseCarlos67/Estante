@@ -24,8 +24,37 @@ class EstanteApplication : Application(), ImageLoaderFactory {
             preferencesRepository = preferencesRepository
         )
     }
-    val bookLookupService: BookLookupService by lazy { BookLookupService() }
-    val driveBackupClient: GoogleDriveBackupClient by lazy { GoogleDriveBackupClient() }
+    private val sharedHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .addInterceptor { chain ->
+                val req = chain.request().newBuilder()
+                    .header("User-Agent", "EstanteAndroid/1.0")
+                    .build()
+                chain.proceed(req)
+            }
+            .build()
+    }
+
+    val bookLookupService: BookLookupService by lazy {
+        BookLookupService(
+            client = sharedHttpClient.newBuilder()
+                .readTimeout(15, TimeUnit.SECONDS)
+                .build()
+        )
+    }
+    val driveBackupClient: GoogleDriveBackupClient by lazy {
+        GoogleDriveBackupClient(
+            client = sharedHttpClient.newBuilder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(25, TimeUnit.SECONDS)
+                .writeTimeout(25, TimeUnit.SECONDS)
+                .build()
+        )
+    }
     val autoDriveBackupCoordinator: AutoDriveBackupCoordinator by lazy {
         AutoDriveBackupCoordinator(
             context = this,
@@ -35,15 +64,9 @@ class EstanteApplication : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader(): ImageLoader {
-        val okHttp = OkHttpClient.Builder()
+        val okHttp = sharedHttpClient.newBuilder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
-            .addInterceptor { chain ->
-                val req = chain.request().newBuilder()
-                    .header("User-Agent", "EstanteAndroid/1.0")
-                    .build()
-                chain.proceed(req)
-            }
             .build()
 
         return ImageLoader.Builder(this)

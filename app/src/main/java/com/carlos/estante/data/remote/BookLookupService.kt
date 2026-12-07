@@ -2,6 +2,8 @@ package com.carlos.estante.data.remote
 
 import com.carlos.estante.domain.StatusTransitionHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -14,8 +16,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 class BookLookupService(
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -25,6 +30,9 @@ class BookLookupService(
         .build()
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val isbnCache = ConcurrentHashMap<String, List<BookSearchResult>>()
+    private val pageCountCache = ConcurrentHashMap<String, Int>()
+    private val googleBooksBlockedUntilMillis = AtomicLong(0L)
 
     /**
      * Searches by ISBN (if the query is a valid ISBN-10 or ISBN-13) or by title/author.
@@ -38,43 +46,53 @@ class BookLookupService(
             if (normalizedIsbn != null) {
                 lookupByIsbn(normalizedIsbn).getOrThrow()
             } else {
-                val google = searchGoogleBooks(trimmed)
-                val openLibrary = searchOpenLibrary(trimmed)
-                val merged = mutableListOf<BookSearchResult>()
-                merged.addAll(google)
-                openLibrary.forEach { olItem ->
-                    val alreadyPresent = merged.any { existing ->
-                        (existing.isbn != null && existing.isbn == olItem.isbn) ||
-                            (existing.title.equals(olItem.title, ignoreCase = true) &&
-                                existing.authors.equals(olItem.authors, ignoreCase = true))
+                coroutineScope {
+                    val googleDeferred = async { searchGoogleBooks(trimmed) }
+                    val openLibraryDeferred = async { searchOpenLibrary(trimmed) }
+                    val google = googleDeferred.await()
+                    val openLibrary = openLibraryDeferred.await()
+
+                    val merged = mutableListOf<BookSearchResult>()
+                    merged.addAll(google)
+                    openLibrary.forEach { olItem ->
+                        val alreadyPresent = merged.any { existing ->
+                            (existing.isbn != null && existing.isbn == olItem.isbn) ||
+                                (existing.title.equals(olItem.title, ignoreCase = true) &&
+                                    existing.authors.equals(olItem.authors, ignoreCase = true))
+                        }
+                        if (!alreadyPresent) merged.add(olItem)
                     }
-                    if (!alreadyPresent) merged.add(olItem)
+                    merged.take(20)
                 }
-                merged.take(20)
             }
         }
     }
 
     /**
      * Exact edition lookup by ISBN (used by barcode scanner and ISBN search).
-     * Tries BrasilAPI first (best for Brazilian editions), then Google Books, then Open Library.
-     * Automatically backfills missing cover URLs via Google Books and Open Library Covers.
+     * Queries BrasilAPI, Google Books (if not rate-limited), and Open Library in parallel,
+     * merging the best cover and page count automatically.
      */
     suspend fun lookupByIsbn(rawIsbn: String): Result<List<BookSearchResult>> = withContext(Dispatchers.IO) {
         runCatching {
             val isbn = StatusTransitionHelper.normalizeIsbn(rawIsbn) ?: rawIsbn.trim()
+            isbnCache[isbn]?.let { return@runCatching it }
+
             val results = mutableListOf<BookSearchResult>()
 
-            val brasilApiBook = fetchBrasilApi(isbn)
-            val googleResults = searchGoogleBooks("isbn:$isbn")
+            val (brasilApiBook, googleResults, openLibraryBook) = coroutineScope {
+                val brasilDeferred = async { fetchBrasilApi(isbn) }
+                val googleDeferred = async { searchGoogleBooks("isbn:$isbn") }
+                val openLibraryDeferred = async { fetchOpenLibrary(isbn) }
+                Triple(
+                    brasilDeferred.await(),
+                    googleDeferred.await(),
+                    openLibraryDeferred.await()
+                )
+            }
+
             val googleCover = googleResults.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl
             val googlePages = googleResults.firstOrNull { it.totalPages > 0 }?.totalPages ?: 0
-
-            val openLibraryBook = if (brasilApiBook == null || brasilApiBook.totalPages <= 0 || brasilApiBook.coverUrl.isNullOrBlank()) {
-                fetchOpenLibrary(isbn)
-            } else {
-                null
-            }
 
             if (brasilApiBook != null) {
                 val resolvedCover = brasilApiBook.coverUrl?.takeIf { it.isNotBlank() }
@@ -128,6 +146,9 @@ class BookLookupService(
                 results.add(openLibraryBook.copy(coverUrl = resolvedCover, totalPages = resolvedPages))
             }
 
+            if (results.isNotEmpty() && isbnCache.size < MAX_CACHE_ENTRIES) {
+                isbnCache[isbn] = results
+            }
             results
         }
     }
@@ -160,11 +181,17 @@ class BookLookupService(
         title: String,
         authors: String? = null
     ): Int {
+        val cacheKey = "${isbn.orEmpty()}|${title.trim().lowercase()}"
+        pageCountCache[cacheKey]?.let { return it }
+
         // 1. Open Library exact ISBN lookup
         val cleanIsbn = isbn?.let { StatusTransitionHelper.normalizeIsbn(it) }
         if (cleanIsbn != null) {
             val exactPages = fetchOpenLibrary(cleanIsbn)?.totalPages ?: 0
-            if (exactPages > 0) return exactPages
+            if (exactPages > 0) {
+                if (pageCountCache.size < MAX_CACHE_ENTRIES) pageCountCache[cacheKey] = exactPages
+                return exactPages
+            }
         }
 
         // 2. Clean title (remove series tags like "(O Senhor dos Anéis #1)" or subtitles)
@@ -176,12 +203,14 @@ class BookLookupService(
             ?.trim()
             ?.takeIf { it.isNotEmpty() && !it.equals("Autor desconhecido", ignoreCase = true) }
 
-        if (primaryAuthor != null) {
-            fetchOpenLibraryPagesByQuery("$cleanTitle $primaryAuthor")?.let { if (it > 0) return it }
-        }
-        fetchOpenLibraryPagesByQuery(cleanTitle)?.let { if (it > 0) return it }
+        val resolved = (primaryAuthor?.let { fetchOpenLibraryPagesByQuery("$cleanTitle $it") }?.takeIf { it > 0 }
+            ?: fetchOpenLibraryPagesByQuery(cleanTitle)?.takeIf { it > 0 })
+            ?: 0
 
-        return 0
+        if (resolved > 0 && pageCountCache.size < MAX_CACHE_ENTRIES) {
+            pageCountCache[cacheKey] = resolved
+        }
+        return resolved
     }
 
     private fun cleanTitleForSearch(rawTitle: String): String {
@@ -352,9 +381,12 @@ class BookLookupService(
     }
 
     private fun searchGoogleBooks(query: String): List<BookSearchResult> {
+        if (System.currentTimeMillis() < googleBooksBlockedUntilMillis.get()) {
+            return emptyList()
+        }
         val encoded = URLEncoder.encode(query, "UTF-8")
         val url = "https://www.googleapis.com/books/v1/volumes?q=$encoded&maxResults=15&printType=books"
-        val body = executeGet(url) ?: return emptyList()
+        val body = executeGet(url, trackGoogleRateLimit = true) ?: return emptyList()
         val response = runCatching { json.decodeFromString<GoogleBooksResponse>(body) }.getOrNull()
             ?: return emptyList()
 
@@ -440,21 +472,50 @@ class BookLookupService(
         }.getOrDefault(false)
     }
 
-    private fun executeGet(url: String): String? {
+    private fun executeGet(url: String, trackGoogleRateLimit: Boolean = false): String? {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
             .header("User-Agent", "EstanteAndroid/1.0")
             .build()
-        return runCatching {
-            client.newCall(request).execute().use { response ->
-                if (response.isSuccessful) response.body?.string() else null
+
+        repeat(2) { attempt ->
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        return response.body?.string()
+                    }
+                    if (trackGoogleRateLimit && (response.code == 429 || response.code == 403)) {
+                        googleBooksBlockedUntilMillis.set(System.currentTimeMillis() + GOOGLE_COOLDOWN_MILLIS)
+                        return null
+                    }
+                    // Retry once only on transient 5xx server errors
+                    if (response.code !in 500..599 || attempt == 1) {
+                        return null
+                    }
+                }
+            } catch (_: IOException) {
+                if (attempt == 1) return null
+            } catch (_: Exception) {
+                return null
             }
-        }.getOrNull()
+            try {
+                Thread.sleep(250L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return null
+            }
+        }
+        return null
     }
 
     private fun String.toHttpsUrl(): String =
         if (startsWith("http://")) replaceFirst("http://", "https://") else this
+
+    companion object {
+        private const val GOOGLE_COOLDOWN_MILLIS = 15L * 60L * 1000L // 15 min cooldown after HTTP 429/403
+        private const val MAX_CACHE_ENTRIES = 200
+    }
 }
 
 @Serializable

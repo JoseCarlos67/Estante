@@ -17,6 +17,11 @@ data class DriveBackupMetadata(
     val modifiedTime: String?
 )
 
+data class DriveDownloadResult(
+    val fileId: String?,
+    val content: String?
+)
+
 /**
  * Lightweight Google Drive REST API v3 client storing the JSON backup inside
  * the user's private `appDataFolder` (`drive.appdata` OAuth scope).
@@ -76,21 +81,31 @@ class GoogleDriveBackupClient(
         }
     }
 
-    suspend fun uploadBackup(accessToken: String, backupJson: String): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun uploadBackup(
+        accessToken: String,
+        backupJson: String,
+        knownFileId: String? = null
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val existing = findBackupFile(accessToken).getOrThrow()
-            if (existing != null) {
-                updateExistingFile(accessToken, existing.fileId, backupJson)
+            val fileId = knownFileId ?: findBackupFile(accessToken).getOrThrow()?.fileId
+            if (fileId != null) {
+                updateExistingFile(accessToken, fileId, backupJson)
             } else {
                 createNewFile(accessToken, backupJson)
             }
         }
     }
 
-    suspend fun downloadBackup(accessToken: String): Result<String> = withContext(Dispatchers.IO) {
+    /**
+     * Downloads the existing backup if one exists in `appDataFolder`.
+     * Returns `Result.success(DriveDownloadResult(null, null))` ONLY when Drive confirms
+     * no backup file exists yet, and `Result.failure(...)` on network/auth/server errors
+     * so callers never accidentally overwrite remote data during transient failures.
+     */
+    suspend fun downloadBackupIfExists(accessToken: String): Result<DriveDownloadResult> = withContext(Dispatchers.IO) {
         runCatching {
             val existing = findBackupFile(accessToken).getOrThrow()
-                ?: error("Nenhum backup encontrado nesta conta do Google Drive.")
+                ?: return@runCatching DriveDownloadResult(fileId = null, content = null)
 
             val url = "https://www.googleapis.com/drive/v3/files/${existing.fileId}?alt=media"
             val request = Request.Builder()
@@ -99,14 +114,42 @@ class GoogleDriveBackupClient(
                 .get()
                 .build()
 
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    error("Falha ao baixar backup (${response.code}): ${extractErrorMessage(body)}")
+            val content = executeGetWithRetry(request)
+            DriveDownloadResult(fileId = existing.fileId, content = content)
+        }
+    }
+
+    suspend fun downloadBackup(accessToken: String): Result<String> = withContext(Dispatchers.IO) {
+        downloadBackupIfExists(accessToken).mapCatching { result ->
+            result.content ?: error("Nenhum backup encontrado nesta conta do Google Drive.")
+        }
+    }
+
+    private fun executeGetWithRetry(request: Request): String {
+        var lastError: Throwable? = null
+        repeat(2) { attempt ->
+            try {
+                client.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (response.isSuccessful) {
+                        return body
+                    }
+                    if (response.code !in 500..599 || attempt == 1) {
+                        error("Falha ao baixar backup (${response.code}): ${extractErrorMessage(body)}")
+                    }
                 }
-                body
+            } catch (e: java.io.IOException) {
+                lastError = e
+                if (attempt == 1) throw e
+            }
+            try {
+                Thread.sleep(300L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw lastError ?: IllegalStateException("Operação interrompida")
             }
         }
+        throw lastError ?: IllegalStateException("Falha ao baixar backup")
     }
 
     private fun updateExistingFile(accessToken: String, fileId: String, content: String) {

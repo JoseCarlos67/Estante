@@ -85,6 +85,11 @@ interface BookDao {
     suspend fun deleteAllBooks()
 
     @Transaction
+    suspend fun runInTransaction(block: suspend () -> Unit) {
+        block()
+    }
+
+    @Transaction
     suspend fun replaceAllBooksWithHistory(items: List<Pair<BookEntity, List<ReadingHistoryEntity>>>) {
         deleteAllBooks()
         items.forEach { (book, historyEntries) ->

@@ -141,41 +141,49 @@ fun StatsScreen(
             }
             when (action) {
                 PendingDriveAction.UPLOAD -> {
-                    val existingRemote = driveBackupClient.downloadBackup(accessToken).getOrNull()
-                    val prepared = repository.mergeWithRemoteAndPrepareUpload(existingRemote)
-                    prepared.onSuccess { (mergedJson, totalBooks) ->
-                        driveBackupClient.uploadBackup(accessToken, mergedJson)
-                            .onSuccess {
-                                repository.setLastDriveBackupAt(System.currentTimeMillis())
-                                val msg = if (existingRemote != null) {
-                                    "Mesclado com o Drive e salvo ($totalBooks livros)!"
-                                } else {
-                                    "Backup salvo no Google Drive ($totalBooks livros)!"
+                    val remoteCheck = driveBackupClient.downloadBackupIfExists(accessToken)
+                    remoteCheck.onFailure { err ->
+                        snackbarHostState.showSnackbar("Erro ao consultar o Google Drive: ${err.message}")
+                    }.onSuccess { remote ->
+                        val prepared = repository.mergeWithRemoteAndPrepareUpload(remote.content)
+                        prepared.onSuccess { (mergedJson, totalBooks) ->
+                            driveBackupClient.uploadBackup(accessToken, mergedJson, knownFileId = remote.fileId)
+                                .onSuccess {
+                                    repository.setLastDriveBackupAt(System.currentTimeMillis())
+                                    val msg = if (remote.content != null) {
+                                        "Mesclado com o Drive e salvo ($totalBooks livros)!"
+                                    } else {
+                                        "Backup salvo no Google Drive ($totalBooks livros)!"
+                                    }
+                                    snackbarHostState.showSnackbar(msg)
                                 }
-                                snackbarHostState.showSnackbar(msg)
-                            }
-                            .onFailure { err ->
-                                snackbarHostState.showSnackbar("Erro no Google Drive: ${err.message}")
-                            }
-                    }.onFailure { err ->
-                        snackbarHostState.showSnackbar("Erro ao preparar backup: ${err.message}")
+                                .onFailure { err ->
+                                    snackbarHostState.showSnackbar("Erro no Google Drive: ${err.message}")
+                                }
+                        }.onFailure { err ->
+                            snackbarHostState.showSnackbar("Erro ao preparar backup: ${err.message}")
+                        }
                     }
                 }
                 PendingDriveAction.ENABLE_AUTO -> {
                     repository.setAutoDriveBackupEnabled(true)
-                    val existingRemote = driveBackupClient.downloadBackup(accessToken).getOrNull()
-                    val prepared = repository.mergeWithRemoteAndPrepareUpload(existingRemote)
-                    prepared.onSuccess { (mergedJson, totalBooks) ->
-                        driveBackupClient.uploadBackup(accessToken, mergedJson)
-                            .onSuccess {
-                                repository.setLastDriveBackupAt(System.currentTimeMillis())
-                                snackbarHostState.showSnackbar("Backup automático ativado e mesclado ($totalBooks livros)!")
-                            }
-                            .onFailure { err ->
-                                snackbarHostState.showSnackbar("Automático ativado, mas o envio inicial falhou: ${err.message}")
-                            }
-                    }.onFailure { err ->
-                        snackbarHostState.showSnackbar("Automático ativado, mas erro ao mesclar: ${err.message}")
+                    val remoteCheck = driveBackupClient.downloadBackupIfExists(accessToken)
+                    remoteCheck.onFailure { err ->
+                        snackbarHostState.showSnackbar("Automático ativado, mas o envio inicial falhou: ${err.message}")
+                    }.onSuccess { remote ->
+                        val prepared = repository.mergeWithRemoteAndPrepareUpload(remote.content)
+                        prepared.onSuccess { (mergedJson, totalBooks) ->
+                            driveBackupClient.uploadBackup(accessToken, mergedJson, knownFileId = remote.fileId)
+                                .onSuccess {
+                                    repository.setLastDriveBackupAt(System.currentTimeMillis())
+                                    snackbarHostState.showSnackbar("Backup automático ativado e mesclado ($totalBooks livros)!")
+                                }
+                                .onFailure { err ->
+                                    snackbarHostState.showSnackbar("Automático ativado, mas o envio inicial falhou: ${err.message}")
+                                }
+                        }.onFailure { err ->
+                            snackbarHostState.showSnackbar("Automático ativado, mas erro ao mesclar: ${err.message}")
+                        }
                     }
                 }
                 PendingDriveAction.RESTORE -> {

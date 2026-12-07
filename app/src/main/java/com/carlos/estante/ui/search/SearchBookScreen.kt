@@ -65,6 +65,7 @@ import com.carlos.estante.ui.components.BookCover
 import com.carlos.estante.ui.components.EditorialCard
 import com.carlos.estante.ui.components.icon
 import com.carlos.estante.ui.theme.EstanteThemeColors
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
@@ -87,12 +88,14 @@ fun SearchBookScreen(
     var selectedFormat by remember { mutableStateOf(BookFormat.PHYSICAL) }
 
     val scope = rememberCoroutineScope()
+    var searchJob by remember { mutableStateOf<Job?>(null) }
     val ext = EstanteThemeColors.extended
 
     fun performSearch(searchText: String) {
         val trimmed = searchText.trim()
         if (trimmed.isEmpty()) return
-        scope.launch {
+        searchJob?.cancel()
+        searchJob = scope.launch {
             isLoading = true
             errorMessage = null
             hasSearched = true

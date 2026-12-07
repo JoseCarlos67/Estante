@@ -17,9 +17,15 @@ import com.carlos.estante.data.local.model.BookFormat
 import com.carlos.estante.data.local.model.HistoryEntryType
 import com.carlos.estante.data.local.model.ReadingStatus
 import com.carlos.estante.domain.StatusTransitionHelper
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicInteger
 
 class BookRepository(
     private val bookDao: BookDao,
@@ -458,35 +464,38 @@ class BookRepository(
             val merged = backupManager.mergeBackups(local = localBackup, remote = remoteBackup)
 
             // Only touch local Room DB if remote actually brought new books or newer fields/history.
-            // Crucially, update existing books IN-PLACE so their Room IDs never change while open!
+            // Crucially, update existing books IN-PLACE inside a single transaction so Room IDs never change
+            // and the UI updates atomically.
             if (merged.hasRemoteChangesForLocal) {
                 val localByKey = localBooks.associateBy { backupManager.bookKey(it.toBackupBook()) }
-                merged.mergedBackup.books.forEach { mergedBook ->
-                    val key = backupManager.bookKey(mergedBook)
-                    val existingLocal = localByKey[key]
-                    val (mergedEntity, mergedHistory) = mergedBook.toEntityPair()
-                    if (existingLocal == null) {
-                        val newId = bookDao.insertBook(mergedEntity.copy(id = 0))
-                        mergedHistory.forEach { entry ->
-                            bookDao.insertHistoryEntry(entry.copy(id = 0, bookId = newId))
-                        }
-                    } else {
-                        val preservedBookId = existingLocal.book.id
-                        if (existingLocal.toBackupBook() != mergedBook) {
-                            bookDao.updateBook(mergedEntity.copy(id = preservedBookId))
-                            val existingHistorySignatures = existingLocal.history.map { e ->
-                                listOf(e.recordedAt / 1000L, e.entryType.name, e.pageNumber, e.durationMinutes, e.note.trim())
-                            }.toSet()
+                bookDao.runInTransaction {
+                    merged.mergedBackup.books.forEach { mergedBook ->
+                        val key = backupManager.bookKey(mergedBook)
+                        val existingLocal = localByKey[key]
+                        val (mergedEntity, mergedHistory) = mergedBook.toEntityPair()
+                        if (existingLocal == null) {
+                            val newId = bookDao.insertBook(mergedEntity.copy(id = 0))
                             mergedHistory.forEach { entry ->
-                                val sig = listOf(
-                                    entry.recordedAt / 1000L,
-                                    entry.entryType.name,
-                                    entry.pageNumber,
-                                    entry.durationMinutes,
-                                    entry.note.trim()
-                                )
-                                if (sig !in existingHistorySignatures) {
-                                    bookDao.insertHistoryEntry(entry.copy(id = 0, bookId = preservedBookId))
+                                bookDao.insertHistoryEntry(entry.copy(id = 0, bookId = newId))
+                            }
+                        } else {
+                            val preservedBookId = existingLocal.book.id
+                            if (existingLocal.toBackupBook() != mergedBook) {
+                                bookDao.updateBook(mergedEntity.copy(id = preservedBookId))
+                                val existingHistorySignatures = existingLocal.history.map { e ->
+                                    listOf(e.recordedAt / 1000L, e.entryType.name, e.pageNumber, e.durationMinutes, e.note.trim())
+                                }.toSet()
+                                mergedHistory.forEach { entry ->
+                                    val sig = listOf(
+                                        entry.recordedAt / 1000L,
+                                        entry.entryType.name,
+                                        entry.pageNumber,
+                                        entry.durationMinutes,
+                                        entry.note.trim()
+                                    )
+                                    if (sig !in existingHistorySignatures) {
+                                        bookDao.insertHistoryEntry(entry.copy(id = 0, bookId = preservedBookId))
+                                    }
                                 }
                             }
                         }
@@ -529,51 +538,53 @@ class BookRepository(
             var skipped = parsed.skippedRows
             val importedBookIds = mutableListOf<Long>()
 
-            parsed.books.forEach { item ->
-                val incoming = item.book
-                val incomingKey = backupManager.bookKey(
-                    com.carlos.estante.data.local.entity.BookWithHistory(incoming, emptyList()).toBackupBook()
-                )
-                val existing = existingByKey[incomingKey]
-
-                if (existing == null) {
-                    val newId = bookDao.insertBook(incoming.copy(id = 0))
-                    item.initialHistory?.let { entry ->
-                        bookDao.insertHistoryEntry(entry.copy(id = 0, bookId = newId))
-                    }
-                    val savedEntity = incoming.copy(id = newId)
-                    existingByKey[incomingKey] = com.carlos.estante.data.local.entity.BookWithHistory(
-                        book = savedEntity,
-                        history = emptyList()
+            bookDao.runInTransaction {
+                parsed.books.forEach { item ->
+                    val incoming = item.book
+                    val incomingKey = backupManager.bookKey(
+                        com.carlos.estante.data.local.entity.BookWithHistory(incoming, emptyList()).toBackupBook()
                     )
-                    importedBookIds.add(newId)
-                    added++
-                } else {
-                    val local = existing.book
-                    val merged = local.copy(
-                        isbn = local.isbn ?: incoming.isbn,
-                        publisher = local.publisher ?: incoming.publisher,
-                        publishedYear = local.publishedYear ?: incoming.publishedYear,
-                        totalPages = if (local.totalPages > 0) local.totalPages else incoming.totalPages,
-                        rating = local.rating ?: incoming.rating,
-                        reviewComment = local.reviewComment ?: incoming.reviewComment,
-                        finishedAt = local.finishedAt ?: incoming.finishedAt,
-                        updatedAt = System.currentTimeMillis()
-                    )
-                    val changed = merged.isbn != local.isbn ||
-                        merged.publisher != local.publisher ||
-                        merged.publishedYear != local.publishedYear ||
-                        merged.totalPages != local.totalPages ||
-                        merged.rating != local.rating ||
-                        merged.reviewComment != local.reviewComment ||
-                        merged.finishedAt != local.finishedAt
+                    val existing = existingByKey[incomingKey]
 
-                    if (changed) {
-                        bookDao.updateBook(merged)
-                        existingByKey[incomingKey] = existing.copy(book = merged)
-                        updated++
+                    if (existing == null) {
+                        val newId = bookDao.insertBook(incoming.copy(id = 0))
+                        item.initialHistory?.let { entry ->
+                            bookDao.insertHistoryEntry(entry.copy(id = 0, bookId = newId))
+                        }
+                        val savedEntity = incoming.copy(id = newId)
+                        existingByKey[incomingKey] = com.carlos.estante.data.local.entity.BookWithHistory(
+                            book = savedEntity,
+                            history = emptyList()
+                        )
+                        importedBookIds.add(newId)
+                        added++
                     } else {
-                        skipped++
+                        val local = existing.book
+                        val merged = local.copy(
+                            isbn = local.isbn ?: incoming.isbn,
+                            publisher = local.publisher ?: incoming.publisher,
+                            publishedYear = local.publishedYear ?: incoming.publishedYear,
+                            totalPages = if (local.totalPages > 0) local.totalPages else incoming.totalPages,
+                            rating = local.rating ?: incoming.rating,
+                            reviewComment = local.reviewComment ?: incoming.reviewComment,
+                            finishedAt = local.finishedAt ?: incoming.finishedAt,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                        val changed = merged.isbn != local.isbn ||
+                            merged.publisher != local.publisher ||
+                            merged.publishedYear != local.publishedYear ||
+                            merged.totalPages != local.totalPages ||
+                            merged.rating != local.rating ||
+                            merged.reviewComment != local.reviewComment ||
+                            merged.finishedAt != local.finishedAt
+
+                        if (changed) {
+                            bookDao.updateBook(merged)
+                            existingByKey[incomingKey] = existing.copy(book = merged)
+                            updated++
+                        } else {
+                            skipped++
+                        }
                     }
                 }
             }
@@ -588,7 +599,8 @@ class BookRepository(
     }
 
     /**
-     * Fetches missing covers, page counts and descriptions for newly imported books.
+     * Fetches missing covers, page counts and descriptions for newly imported books
+     * using bounded concurrency (up to 4 parallel requests) for fast imports without API throttling.
      */
     suspend fun enrichImportedBooks(
         bookIds: List<Long>,
@@ -598,69 +610,79 @@ class BookRepository(
         val total = bookIds.size
         if (total == 0) return
 
-        bookIds.forEachIndexed { index, id ->
-            val current = bookDao.getBookById(id)
-            if (current != null && (current.coverUrl.isNullOrBlank() || current.totalPages == 0)) {
-                val normalizedIsbn = current.isbn?.let { StatusTransitionHelper.normalizeIsbn(it) }
-                val lookupMatch = if (normalizedIsbn != null) {
-                    lookupService.lookupByIsbn(normalizedIsbn).getOrNull()?.firstOrNull()
-                } else {
-                    null
-                }
+        val semaphore = Semaphore(permits = 4)
+        val completed = AtomicInteger(0)
 
-                val resolvedCover = current.coverUrl?.takeIf { it.isNotBlank() }
-                    ?: lookupMatch?.coverUrl?.takeIf { it.isNotBlank() }
-                    ?: lookupService.resolveCoverUrl(
-                        isbn = normalizedIsbn,
-                        title = current.title,
-                        publisher = current.publisher
-                    )
+        coroutineScope {
+            bookIds.map { id ->
+                async {
+                    semaphore.withPermit {
+                        val current = bookDao.getBookById(id)
+                        if (current != null && (current.coverUrl.isNullOrBlank() || (!current.isAudiobook && current.totalPages == 0))) {
+                            val normalizedIsbn = current.isbn?.let { StatusTransitionHelper.normalizeIsbn(it) }
+                            val lookupMatch = if (normalizedIsbn != null) {
+                                lookupService.lookupByIsbn(normalizedIsbn).getOrNull()?.firstOrNull()
+                            } else {
+                                null
+                            }
 
-                val resolvedPages = when {
-                    current.totalPages > 0 -> current.totalPages
-                    (lookupMatch?.totalPages ?: 0) > 0 -> lookupMatch!!.totalPages
-                    else -> lookupService.resolvePageCount(
-                        isbn = normalizedIsbn,
-                        title = current.title,
-                        authors = current.authors
-                    )
-                }
-                val resolvedDescription = current.description?.takeIf { it.isNotBlank() }
-                    ?: lookupMatch?.description?.takeIf { it.isNotBlank() }
-                val resolvedPublisher = current.publisher?.takeIf { it.isNotBlank() }
-                    ?: lookupMatch?.publisher?.takeIf { it.isNotBlank() }
-                val resolvedYear = current.publishedYear ?: lookupMatch?.publishedYear
+                            val resolvedCover = current.coverUrl?.takeIf { it.isNotBlank() }
+                                ?: lookupMatch?.coverUrl?.takeIf { it.isNotBlank() }
+                                ?: lookupService.resolveCoverUrl(
+                                    isbn = normalizedIsbn,
+                                    title = current.title,
+                                    publisher = current.publisher
+                                )
 
-                // Re-read to avoid overwriting any concurrent edits by the user
-                val latest = bookDao.getBookById(id)
-                if (latest != null) {
-                    val newPages = if (latest.totalPages > 0) latest.totalPages else resolvedPages
-                    val newCurrentPage = if (latest.status == ReadingStatus.READ && newPages > 0 && latest.currentPage == 0) {
-                        newPages
-                    } else {
-                        latest.currentPage
+                            val resolvedPages = when {
+                                current.isAudiobook -> current.totalPages
+                                current.totalPages > 0 -> current.totalPages
+                                (lookupMatch?.totalPages ?: 0) > 0 -> lookupMatch!!.totalPages
+                                else -> lookupService.resolvePageCount(
+                                    isbn = normalizedIsbn,
+                                    title = current.title,
+                                    authors = current.authors
+                                )
+                            }
+                            val resolvedDescription = current.description?.takeIf { it.isNotBlank() }
+                                ?: lookupMatch?.description?.takeIf { it.isNotBlank() }
+                            val resolvedPublisher = current.publisher?.takeIf { it.isNotBlank() }
+                                ?: lookupMatch?.publisher?.takeIf { it.isNotBlank() }
+                            val resolvedYear = current.publishedYear ?: lookupMatch?.publishedYear
+
+                            // Re-read to avoid overwriting any concurrent edits by the user
+                            val latest = bookDao.getBookById(id)
+                            if (latest != null) {
+                                val newPages = if (latest.totalPages > 0) latest.totalPages else resolvedPages
+                                val newCurrentPage = if (latest.status == ReadingStatus.READ && newPages > 0 && latest.currentPage == 0) {
+                                    newPages
+                                } else {
+                                    latest.currentPage
+                                }
+                                val updatedBook = latest.copy(
+                                    coverUrl = latest.coverUrl ?: resolvedCover,
+                                    totalPages = newPages,
+                                    currentPage = newCurrentPage,
+                                    description = latest.description ?: resolvedDescription,
+                                    publisher = latest.publisher ?: resolvedPublisher,
+                                    publishedYear = latest.publishedYear ?: resolvedYear,
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                                if (updatedBook.coverUrl != latest.coverUrl ||
+                                    updatedBook.totalPages != latest.totalPages ||
+                                    updatedBook.currentPage != latest.currentPage ||
+                                    updatedBook.description != latest.description ||
+                                    updatedBook.publisher != latest.publisher ||
+                                    updatedBook.publishedYear != latest.publishedYear
+                                ) {
+                                    bookDao.updateBook(updatedBook)
+                                }
+                            }
+                        }
+                        onProgress(completed.incrementAndGet(), total)
                     }
-                    val updatedBook = latest.copy(
-                        coverUrl = latest.coverUrl ?: resolvedCover,
-                        totalPages = newPages,
-                        currentPage = newCurrentPage,
-                        description = latest.description ?: resolvedDescription,
-                        publisher = latest.publisher ?: resolvedPublisher,
-                        publishedYear = latest.publishedYear ?: resolvedYear,
-                        updatedAt = System.currentTimeMillis()
-                    )
-                    if (updatedBook.coverUrl != latest.coverUrl ||
-                        updatedBook.totalPages != latest.totalPages ||
-                        updatedBook.currentPage != latest.currentPage ||
-                        updatedBook.description != latest.description ||
-                        updatedBook.publisher != latest.publisher ||
-                        updatedBook.publishedYear != latest.publishedYear
-                    ) {
-                        bookDao.updateBook(updatedBook)
-                    }
                 }
-            }
-            onProgress(index + 1, total)
+            }.awaitAll()
         }
     }
 }

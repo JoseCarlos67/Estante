@@ -52,10 +52,16 @@ class AutoDriveBackupCoordinator(
             .collectLatest {
                 delay(DEBOUNCE_MILLIS)
                 val token = fetchSilentAccessToken() ?: return@collectLatest
-                val existingRemoteJson = driveBackupClient.downloadBackup(token).getOrNull()
-                val mergedPair = repository.mergeWithRemoteAndPrepareUpload(existingRemoteJson).getOrNull()
+                // Abort safely if Drive check/download fails (never risk overwriting remote backup)
+                val remoteResult = driveBackupClient.downloadBackupIfExists(token).getOrNull()
                     ?: return@collectLatest
-                driveBackupClient.uploadBackup(token, mergedPair.first).onSuccess {
+                val mergedPair = repository.mergeWithRemoteAndPrepareUpload(remoteResult.content).getOrNull()
+                    ?: return@collectLatest
+                driveBackupClient.uploadBackup(
+                    accessToken = token,
+                    backupJson = mergedPair.first,
+                    knownFileId = remoteResult.fileId
+                ).onSuccess {
                     repository.setLastDriveBackupAt(System.currentTimeMillis())
                 }
             }
