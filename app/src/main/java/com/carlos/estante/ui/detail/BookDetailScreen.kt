@@ -46,13 +46,16 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -78,6 +82,7 @@ import com.carlos.estante.ui.components.StarRatingBar
 import com.carlos.estante.ui.components.StatusPillBadge
 import com.carlos.estante.ui.components.formatDurationMinutes
 import com.carlos.estante.ui.components.formatEpochDay
+import com.carlos.estante.ui.components.formatEpochMillis
 import com.carlos.estante.ui.components.formatEpochMillisDateOnly
 import com.carlos.estante.ui.components.icon
 import com.carlos.estante.ui.components.tactileClickable
@@ -105,6 +110,7 @@ fun BookDetailScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAddHistoryDialog by remember { mutableStateOf(false) }
     var showAddNoteDialog by remember { mutableStateOf(false) }
+    var selectedRecordsTab by remember { mutableStateOf(0) } // 0 = Histórico, 1 = Notas
     var showEditCommentDialog by remember { mutableStateOf(false) }
     var showEditTotalDialog by remember { mutableStateOf(false) }
     var showAddTagDialog by remember { mutableStateOf(false) }
@@ -477,6 +483,39 @@ fun BookDetailScreen(
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { showAddHistoryDialog = true },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Progresso", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { showAddNoteDialog = true },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, ext.cardBorder),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Nova nota", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
@@ -529,7 +568,7 @@ fun BookDetailScreen(
                 }
             }
 
-            // Organização (Posse, Tags personalizadas) & Empréstimos
+            // Organização ("Tenho na estante", Tags personalizadas & Empréstimos) — Stitch layout
             item {
                 EditorialCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -542,159 +581,211 @@ fun BookDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Tags e empréstimo",
-                                style = MaterialTheme.typography.titleMedium
+                                text = "Tenho na estante",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
                             )
-                            FilterChip(
-                                selected = currentBook.isOwned,
-                                onClick = {
+                            Switch(
+                                checked = currentBook.isOwned,
+                                onCheckedChange = {
                                     scope.launch { repository.toggleOwned(currentBook.id) }
-                                },
-                                label = {
-                                    Text(
-                                        text = if (currentBook.isOwned) "Tenho na estante" else "Marcar que tenho",
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
                                 }
                             )
                         }
 
-                        // Custom tags
+                        // Pill-shaped custom tags
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             currentBook.tagList.forEach { tag ->
-                                FilterChip(
-                                    selected = true,
-                                    onClick = {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                    modifier = Modifier.clickable {
                                         val remaining = currentBook.tagList.filterNot { it.equals(tag, ignoreCase = true) }
                                         scope.launch { repository.updateBookTags(currentBook.id, remaining) }
-                                    },
-                                    label = { Text(tag, style = MaterialTheme.typography.labelSmall) },
-                                    trailingIcon = {
+                                    }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = tag,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                         Icon(
                                             imageVector = Icons.Filled.Close,
                                             contentDescription = "Remover tag $tag",
-                                            modifier = Modifier.size(14.dp)
+                                            tint = ext.mutedText,
+                                            modifier = Modifier.size(13.dp)
                                         )
                                     }
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = ext.softSurface,
+                                border = BorderStroke(1.dp, ext.cardBorder),
+                                modifier = Modifier.clickable { showAddTagDialog = true }
+                            ) {
+                                Text(
+                                    text = "+ Tag",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
-                            FilterChip(
-                                selected = false,
-                                onClick = { showAddTagDialog = true },
-                                label = { Text("+ Tag", style = MaterialTheme.typography.labelSmall) }
-                            )
                         }
 
-                        HorizontalDivider(color = ext.cardBorder, thickness = 1.dp)
-
-                        // Empréstimo
-                        if (currentBook.isLent) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                        // Empréstimo inner rounded container
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = ext.softSurface,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (!currentBook.isLent) Modifier.clickable { showLoanDialog = true } else Modifier)
+                        ) {
+                            if (currentBook.isLent) {
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Person,
+                                            contentDescription = null,
+                                            tint = Color(0xFFF59E0B),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        val sincePart = currentBook.lentAt?.let { " desde ${formatEpochDay(it).take(5)}" }.orEmpty()
+                                        Text(
+                                            text = "Emprestado para ${currentBook.lentTo}$sincePart",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = ext.tealAccent.copy(alpha = 0.18f),
+                                        modifier = Modifier.clickable {
+                                            scope.launch {
+                                                repository.updateBookLoan(currentBook.id, null, null)
+                                                snackbarHostState.showSnackbar("Devolução registrada")
+                                            }
+                                        }
+                                    ) {
+                                        Text(
+                                            text = "Devolvido",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = ext.tealAccent,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Person,
                                         contentDescription = null,
-                                        tint = ext.tealAccent,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = ext.mutedText,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Column {
-                                        Text(
-                                            text = "Emprestado para ${currentBook.lentTo}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        currentBook.lentAt?.let { date ->
-                                            Text(
-                                                text = "Desde ${formatEpochDay(date)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = ext.mutedText
-                                            )
-                                        }
-                                    }
+                                    Text(
+                                        text = "Registrar empréstimo",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = ext.mutedText,
+                                        fontWeight = FontWeight.Medium
+                                    )
                                 }
-                                TextButton(
-                                    onClick = {
-                                        scope.launch {
-                                            repository.updateBookLoan(currentBook.id, null, null)
-                                            snackbarHostState.showSnackbar("Devolução registrada")
-                                        }
-                                    }
-                                ) {
-                                    Text("Devolvido")
-                                }
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = { showLoanDialog = true },
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, ext.cardBorder),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Registrar empréstimo", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
                 }
             }
 
-            // "Histórico de leitura" (Progresso e marcos)
+            // Segmented "Histórico (X)" | "Notas (Y)" pill container — Stitch layout
             val progressHistory = history.filter { it.entryType != HistoryEntryType.NOTE }
-            val bookNotes = history.filter { it.entryType == HistoryEntryType.NOTE }
+            val bookNotes = history.filter {
+                it.entryType == HistoryEntryType.NOTE ||
+                    (it.entryType == HistoryEntryType.PROGRESS && it.note.isNotBlank())
+            }
 
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ext.cardBackground,
+                    border = BorderStroke(1.dp, ext.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "Histórico de leitura",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { showAddHistoryDialog = true }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Progresso",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
+                        listOf(
+                            0 to "Histórico (${progressHistory.size})",
+                            1 to "Notas (${bookNotes.size})"
+                        ).forEach { (tabIdx, label) ->
+                            val selected = selectedRecordsTab == tabIdx
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clickable { selectedRecordsTab = tabIdx }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            if (progressHistory.isEmpty()) {
+            val displayedEntries = if (selectedRecordsTab == 0) progressHistory else bookNotes
+            if (displayedEntries.isEmpty()) {
                 item {
                     EditorialCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "Nenhum registro de progresso ainda. Toque em \"+ Progresso\" para atualizar páginas, tempo ou porcentagem.",
+                            text = if (selectedRecordsTab == 0) {
+                                "Nenhum registro de progresso ainda. Toque em \"+ Progresso\" acima para atualizar páginas, tempo ou porcentagem."
+                            } else {
+                                "Nenhuma nota ainda. Toque em \"+ Nova nota\" acima ou escreva uma nota ao registrar seu progresso."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = ext.mutedText,
                             modifier = Modifier.padding(16.dp)
@@ -702,72 +793,16 @@ fun BookDetailScreen(
                     }
                 }
             } else {
-                items(progressHistory, key = { "hist_${it.id}" }) { entry ->
+                items(displayedEntries.size, key = { idx -> "${selectedRecordsTab}_${displayedEntries[idx].id}" }) { index ->
+                    val entry = displayedEntries[index]
+                    val previousPage = if (selectedRecordsTab == 0) {
+                        displayedEntries.drop(index + 1).firstNotNullOfOrNull { it.pageNumber }
+                    } else null
                     EditorialHistoryCard(
                         entry = entry,
-                        onEdit = { editingHistoryEntry = entry },
-                        onDelete = {
-                            scope.launch { repository.deleteReadingHistoryEntry(entry.id) }
-                        }
-                    )
-                }
-            }
-
-            // "Notas e citações" (separado do histórico de progresso)
-            item {
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Notas e citações",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = ext.softSurface,
-                        border = BorderStroke(1.dp, ext.cardBorder),
-                        modifier = Modifier.clickable { showAddNoteDialog = true }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Nova nota",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (bookNotes.isEmpty()) {
-                item {
-                    EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "Nenhuma nota ainda. Toque em \"+ Nova nota\" para salvar citações, ideias ou reflexões sobre este livro.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ext.mutedText,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                }
-            } else {
-                items(bookNotes, key = { "note_${it.id}" }) { entry ->
-                    EditorialHistoryCard(
-                        entry = entry,
+                        previousPage = previousPage,
+                        isLatest = index == 0,
+                        isNotesTab = selectedRecordsTab == 1,
                         onEdit = { editingHistoryEntry = entry },
                         onDelete = {
                             scope.launch { repository.deleteReadingHistoryEntry(entry.id) }
@@ -1010,10 +1045,11 @@ fun BookDetailScreen(
         BookNoteDialog(
             title = "Nova nota",
             initialNote = "",
-            initialReferencePage = currentBook.currentPage.takeIf { it > 0 },
+            initialReferencePage = null,
             onDismiss = { showAddNoteDialog = false },
             onConfirm = { noteText, refPage ->
                 showAddNoteDialog = false
+                selectedRecordsTab = 1
                 scope.launch {
                     repository.addBookNote(
                         bookId = currentBook.id,
@@ -1332,85 +1368,95 @@ private fun BookHeroHeader(
 @Composable
 private fun EditorialHistoryCard(
     entry: ReadingHistoryEntity,
+    previousPage: Int? = null,
+    isLatest: Boolean = false,
+    isNotesTab: Boolean = false,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val ext = EstanteThemeColors.extended
     val isMilestone = entry.entryType == HistoryEntryType.STARTED || entry.entryType == HistoryEntryType.FINISHED
 
+    val primaryHeadline = when {
+        isNotesTab -> entry.pageNumber?.let { "Nota · Pág. $it" } ?: "Nota"
+        entry.entryType == HistoryEntryType.STARTED -> entry.note.ifBlank { "Leitura iniciada" }
+        entry.entryType == HistoryEntryType.FINISHED -> "Leitura concluída"
+        entry.durationMinutes != null -> "Ouvido: ${formatDurationMinutes(entry.durationMinutes)}"
+        entry.pageNumber != null -> {
+            if (previousPage != null && entry.pageNumber > previousPage) {
+                val delta = entry.pageNumber - previousPage
+                "Página $previousPage → ${entry.pageNumber} (+$delta págs.)"
+            } else {
+                "Página ${entry.pageNumber}"
+            }
+        }
+        entry.percentage != null -> "Progresso: ${entry.percentage.toInt()}%"
+        else -> "Registro de leitura"
+    }
+
     EditorialCard(
         modifier = Modifier.fillMaxWidth(),
         backgroundColor = if (isMilestone) ext.softSurface else ext.cardBackground
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val leftMeta = buildString {
-                    append(formatEpochMillisDateOnly(entry.recordedAt))
-                    if (entry.durationMinutes != null) {
-                        append("  ·  ${formatDurationMinutes(entry.durationMinutes)}")
-                    } else if (entry.pageNumber != null) {
-                        append("  ·  Pág. ${entry.pageNumber}")
-                    } else if (entry.percentage != null) {
-                        append("  ·  ${entry.percentage.toInt()}%")
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = primaryHeadline,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isMilestone) ext.tealAccent else MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = formatEpochMillis(entry.recordedAt),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ext.mutedText
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!isNotesTab && entry.percentage != null) {
+                        Text(
+                            text = "${entry.percentage.toInt()}%",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isLatest) MaterialTheme.colorScheme.primary else ext.mutedText,
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
+                    }
+                    if (!isMilestone) {
+                        IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = "Editar",
+                                tint = ext.mutedText,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = "Excluir",
+                            tint = ext.mutedText,
+                            modifier = Modifier.size(15.dp)
+                        )
                     }
                 }
-                Text(
-                    text = leftMeta,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = ext.mutedText
-                )
-
-                val badgeLabel = when (entry.entryType) {
-                    HistoryEntryType.PROGRESS -> "Progresso"
-                    HistoryEntryType.NOTE -> "Nota"
-                    HistoryEntryType.STARTED -> "Leitura iniciada"
-                    HistoryEntryType.FINISHED -> "Leitura concluída"
-                    HistoryEntryType.STATUS_CHANGE -> "Status"
-                }
-                Text(
-                    text = badgeLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isMilestone) ext.tealAccent else ext.mutedText,
-                    fontWeight = if (isMilestone) FontWeight.SemiBold else FontWeight.Medium
-                )
             }
 
             if (entry.note.isNotBlank() && !isMilestone) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = entry.note,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                if (!isMilestone) {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            imageVector = Icons.Filled.Edit,
-                            contentDescription = "Editar nota",
-                            tint = ext.mutedText,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-                IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.Delete,
-                        contentDescription = "Excluir registro",
-                        tint = ext.mutedText,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
             }
         }
     }
@@ -1429,6 +1475,7 @@ private fun ReadingHistoryDialog(
     onDismiss: () -> Unit,
     onConfirm: (page: Int?, durationMinutes: Int?, percentage: Float?, note: String) -> Unit
 ) {
+    val ext = EstanteThemeColors.extended
     var usePercentage by remember {
         mutableStateOf(initialPage == null && initialDurationMinutes == null && initialPercentage != null)
     }
@@ -1442,31 +1489,103 @@ private fun ReadingHistoryDialog(
     var percentInput by remember { mutableStateOf(initialPercentage?.toInt()?.toString().orEmpty()) }
     var noteInput by remember { mutableStateOf(initialNote) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !usePercentage,
-                        onClick = { usePercentage = false },
-                        label = { Text(if (isAudiobook) "Por tempo" else "Por página") }
-                    )
-                    FilterChip(
-                        selected = usePercentage,
-                        onClick = { usePercentage = true },
-                        label = { Text("Por %") }
-                    )
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = ext.softSurface,
+        unfocusedContainerColor = ext.softSurface,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = ext.cardBorder
+    )
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = ext.cardBackground,
+            border = BorderStroke(1.dp, ext.cardBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Atualize seu avanço e anote se quiser",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ext.mutedText
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Fechar",
+                            tint = ext.mutedText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Stitch pill segmented toggle
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ext.softSurface,
+                    border = BorderStroke(1.dp, ext.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            false to (if (isAudiobook) "Por tempo" else "Por página"),
+                            true to "Por %"
+                        ).forEach { (isPct, label) ->
+                            val selected = usePercentage == isPct
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp)
+                                    .clickable { usePercentage = isPct }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (!usePercentage) {
                     if (isAudiobook) {
-                        val hint = if (totalDurationMinutes > 0) {
-                            "Duração total: ${formatDurationMinutes(totalDurationMinutes)}"
-                        } else null
-                        if (hint != null) {
-                            Text(hint, style = MaterialTheme.typography.labelSmall)
+                        if (totalDurationMinutes > 0) {
+                            Text(
+                                text = "Duração total: ${formatDurationMinutes(totalDurationMinutes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ext.mutedText
+                            )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
@@ -1475,6 +1594,8 @@ private fun ReadingHistoryDialog(
                                 label = { Text("Horas") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = fieldColors,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
@@ -1483,6 +1604,8 @@ private fun ReadingHistoryDialog(
                                 label = { Text("Minutos") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = fieldColors,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -1495,6 +1618,8 @@ private fun ReadingHistoryDialog(
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fieldColors,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -1505,6 +1630,8 @@ private fun ReadingHistoryDialog(
                         label = { Text(if (isAudiobook) "Porcentagem ouvida (0 a 100)" else "Porcentagem lida (0 a 100)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1512,37 +1639,51 @@ private fun ReadingHistoryDialog(
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = { noteInput = it },
-                    label = { Text("Observação (opcional)") },
-                    placeholder = { Text("Ex: Capítulo 4 concluído") },
-                    singleLine = true,
+                    label = { Text("Nota / reflexão (opcional)") },
+                    placeholder = { Text("Se quiser, anote um trecho ou pensamento...") },
+                    minLines = 2,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val page = if (!usePercentage && !isAudiobook) pageInput.toIntOrNull() else null
-                    val dur = if (!usePercentage && isAudiobook) {
-                        val h = hoursInput.toIntOrNull() ?: 0
-                        val m = minsInput.toIntOrNull() ?: 0
-                        (h * 60 + m).takeIf { hoursInput.isNotBlank() || minsInput.isNotBlank() }
-                    } else null
-                    val pct = if (usePercentage) percentInput.toFloatOrNull() else null
-                    if (page != null || dur != null || pct != null) {
-                        onConfirm(page, dur, pct, noteInput)
+
+                val pageVal = if (!usePercentage && !isAudiobook) pageInput.toIntOrNull() else null
+                val durVal = if (!usePercentage && isAudiobook) {
+                    val h = hoursInput.toIntOrNull() ?: 0
+                    val m = minsInput.toIntOrNull() ?: 0
+                    (h * 60 + m).takeIf { hoursInput.isNotBlank() || minsInput.isNotBlank() }
+                } else null
+                val pctVal = if (usePercentage) percentInput.toFloatOrNull() else null
+                val canSave = pageVal != null || durVal != null || pctVal != null
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Text("Cancelar", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Button(
+                        enabled = canSave,
+                        onClick = { onConfirm(pageVal, durVal, pctVal, noteInput) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Text("Salvar", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
                 }
-            ) {
-                Text("Salvar")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar")
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -1553,46 +1694,105 @@ private fun BookNoteDialog(
     onDismiss: () -> Unit,
     onConfirm: (note: String, referencePage: Int?) -> Unit
 ) {
+    val ext = EstanteThemeColors.extended
     var noteInput by remember { mutableStateOf(initialNote) }
     var refPageInput by remember { mutableStateOf(initialReferencePage?.toString().orEmpty()) }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = ext.softSurface,
+        unfocusedContainerColor = ext.softSurface,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = ext.cardBorder
+    )
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = ext.cardBackground,
+            border = BorderStroke(1.dp, ext.cardBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Salve citações, ideias ou reflexões",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ext.mutedText
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Fechar",
+                            tint = ext.mutedText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = { noteInput = it },
                     label = { Text("Nota / citação / reflexão") },
                     placeholder = { Text("Escreva uma citação ou pensamento sobre o livro...") },
                     minLines = 4,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
+
                 OutlinedTextField(
                     value = refPageInput,
                     onValueChange = { refPageInput = it.filter { ch -> ch.isDigit() } },
                     label = { Text("Página de referência (opcional)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = noteInput.isNotBlank(),
-                onClick = {
-                    onConfirm(noteInput.trim(), refPageInput.toIntOrNull()?.takeIf { it > 0 })
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Text("Cancelar", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Button(
+                        enabled = noteInput.isNotBlank(),
+                        onClick = {
+                            onConfirm(noteInput.trim(), refPageInput.toIntOrNull()?.takeIf { it > 0 })
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Text("Salvar", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
                 }
-            ) {
-                Text("Salvar")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar")
             }
         }
-    )
+    }
 }

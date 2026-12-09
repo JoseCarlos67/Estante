@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LightMode
@@ -49,7 +50,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -66,11 +69,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlos.estante.data.local.AppThemeMode
 import com.carlos.estante.data.local.ShelfViewMode
@@ -1143,6 +1148,7 @@ private fun QuickProgressNoteDialog(
     onDismiss: () -> Unit,
     onSave: (page: Int?, durationMinutes: Int?, pct: Float?, note: String) -> Unit
 ) {
+    val ext = EstanteThemeColors.extended
     var usePercentage by remember { mutableStateOf(false) }
     var pageInput by remember { mutableStateOf(book.currentPage.takeIf { it > 0 }?.toString().orEmpty()) }
     var hoursInput by remember { mutableStateOf((book.currentDurationMinutes / 60).takeIf { it > 0 }?.toString().orEmpty()) }
@@ -1150,25 +1156,106 @@ private fun QuickProgressNoteDialog(
     var percentInput by remember { mutableStateOf("") }
     var noteInput by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Registrar progresso — ${book.title}", maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !usePercentage,
-                        onClick = { usePercentage = false },
-                        label = { Text(if (book.isAudiobook) "Por tempo" else "Por página") }
-                    )
-                    FilterChip(
-                        selected = usePercentage,
-                        onClick = { usePercentage = true },
-                        label = { Text("Por %") }
-                    )
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = ext.softSurface,
+        unfocusedContainerColor = ext.softSurface,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = ext.cardBorder
+    )
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = ext.cardBackground,
+            border = BorderStroke(1.dp, ext.cardBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Registrar progresso",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = book.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ext.mutedText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Fechar",
+                            tint = ext.mutedText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
+
+                // Stitch pill segmented toggle
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ext.softSurface,
+                    border = BorderStroke(1.dp, ext.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            false to (if (book.isAudiobook) "Por tempo" else "Por página"),
+                            true to "Por %"
+                        ).forEach { (isPct, label) ->
+                            val selected = usePercentage == isPct
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(36.dp)
+                                    .clickable { usePercentage = isPct }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (!usePercentage) {
                     if (book.isAudiobook) {
+                        if (book.totalDurationMinutes > 0) {
+                            Text(
+                                text = "Duração total: ${formatDurationMinutes(book.totalDurationMinutes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ext.mutedText
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = hoursInput,
@@ -1176,6 +1263,8 @@ private fun QuickProgressNoteDialog(
                                 label = { Text("Horas") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = fieldColors,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
@@ -1184,6 +1273,8 @@ private fun QuickProgressNoteDialog(
                                 label = { Text("Minutos") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = fieldColors,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -1196,6 +1287,8 @@ private fun QuickProgressNoteDialog(
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fieldColors,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -1206,41 +1299,58 @@ private fun QuickProgressNoteDialog(
                         label = { Text(if (book.isAudiobook) "Porcentagem ouvida (0 a 100)" else "Porcentagem lida (0 a 100)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = { noteInput = it },
-                    label = { Text("Observação (opcional)") },
-                    placeholder = { Text("Ex: Capítulo 4 concluído...") },
-                    singleLine = true,
+                    label = { Text("Nota / reflexão (opcional)") },
+                    placeholder = { Text("Se quiser, anote um trecho ou pensamento...") },
+                    minLines = 2,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val page = if (!usePercentage && !book.isAudiobook) pageInput.toIntOrNull() else null
-                    val dur = if (!usePercentage && book.isAudiobook) {
-                        val h = hoursInput.toIntOrNull() ?: 0
-                        val m = minsInput.toIntOrNull() ?: 0
-                        (h * 60 + m).takeIf { hoursInput.isNotBlank() || minsInput.isNotBlank() }
-                    } else null
-                    val pct = if (usePercentage) percentInput.toFloatOrNull() else null
-                    if (page != null || dur != null || pct != null || noteInput.isNotBlank()) {
-                        onSave(page, dur, pct, noteInput)
+
+                val pageVal = if (!usePercentage && !book.isAudiobook) pageInput.toIntOrNull() else null
+                val durVal = if (!usePercentage && book.isAudiobook) {
+                    val h = hoursInput.toIntOrNull() ?: 0
+                    val m = minsInput.toIntOrNull() ?: 0
+                    (h * 60 + m).takeIf { hoursInput.isNotBlank() || minsInput.isNotBlank() }
+                } else null
+                val pctVal = if (usePercentage) percentInput.toFloatOrNull() else null
+                val canSave = pageVal != null || durVal != null || pctVal != null || noteInput.isNotBlank()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Text("Cancelar", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Button(
+                        enabled = canSave,
+                        onClick = { onSave(pageVal, durVal, pctVal, noteInput) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Text("Salvar", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
                 }
-            ) {
-                Text("Salvar")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar")
             }
         }
-    )
+    }
 }
