@@ -22,7 +22,7 @@ interface BookDao {
     @Query("SELECT * FROM books ORDER BY updatedAt DESC")
     fun observeAllBooks(): Flow<List<BookEntity>>
 
-    @Query("SELECT bookId, COUNT(*) AS noteCount FROM reading_history GROUP BY bookId")
+    @Query("SELECT bookId, COUNT(*) AS noteCount FROM reading_history WHERE entryType = 'NOTE' GROUP BY bookId")
     fun observeNoteCountsByBook(): Flow<List<BookNoteCount>>
 
     @Query("SELECT * FROM reading_history ORDER BY recordedAt DESC, id DESC LIMIT 50")

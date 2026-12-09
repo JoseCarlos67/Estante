@@ -104,6 +104,7 @@ fun BookDetailScreen(
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAddHistoryDialog by remember { mutableStateOf(false) }
+    var showAddNoteDialog by remember { mutableStateOf(false) }
     var showEditCommentDialog by remember { mutableStateOf(false) }
     var showEditTotalDialog by remember { mutableStateOf(false) }
     var showAddTagDialog by remember { mutableStateOf(false) }
@@ -649,7 +650,10 @@ fun BookDetailScreen(
                 }
             }
 
-            // "Histórico e notas" Header
+            // "Histórico de leitura" (Progresso e marcos)
+            val progressHistory = history.filter { it.entryType != HistoryEntryType.NOTE }
+            val bookNotes = history.filter { it.entryType == HistoryEntryType.NOTE }
+
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -657,7 +661,7 @@ fun BookDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Histórico e notas",
+                        text = "Histórico de leitura",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Surface(
@@ -677,7 +681,7 @@ fun BookDetailScreen(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Nova nota",
+                                text = "Progresso",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
@@ -686,11 +690,11 @@ fun BookDetailScreen(
                 }
             }
 
-            if (history.isEmpty()) {
+            if (progressHistory.isEmpty()) {
                 item {
                     EditorialCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "Nenhum registro ainda. Toque em \"+ Nova nota\" para anotar páginas lidas, porcentagem ou citações.",
+                            text = "Nenhum registro de progresso ainda. Toque em \"+ Progresso\" para atualizar páginas, tempo ou porcentagem.",
                             style = MaterialTheme.typography.bodySmall,
                             color = ext.mutedText,
                             modifier = Modifier.padding(16.dp)
@@ -698,7 +702,70 @@ fun BookDetailScreen(
                     }
                 }
             } else {
-                items(history, key = { it.id }) { entry ->
+                items(progressHistory, key = { "hist_${it.id}" }) { entry ->
+                    EditorialHistoryCard(
+                        entry = entry,
+                        onEdit = { editingHistoryEntry = entry },
+                        onDelete = {
+                            scope.launch { repository.deleteReadingHistoryEntry(entry.id) }
+                        }
+                    )
+                }
+            }
+
+            // "Notas e citações" (separado do histórico de progresso)
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Notas e citações",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ext.softSurface,
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier.clickable { showAddNoteDialog = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Nova nota",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (bookNotes.isEmpty()) {
+                item {
+                    EditorialCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Nenhuma nota ainda. Toque em \"+ Nova nota\" para salvar citações, ideias ou reflexões sobre este livro.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.mutedText,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+            } else {
+                items(bookNotes, key = { "note_${it.id}" }) { entry ->
                     EditorialHistoryCard(
                         entry = entry,
                         onEdit = { editingHistoryEntry = entry },
@@ -914,7 +981,7 @@ fun BookDetailScreen(
 
     if (showAddHistoryDialog && currentBook != null) {
         ReadingHistoryDialog(
-            title = if (currentBook.isAudiobook) "Nova nota de áudio" else "Nova nota de leitura",
+            title = if (currentBook.isAudiobook) "Registrar progresso de áudio" else "Registrar progresso",
             isAudiobook = currentBook.isAudiobook,
             totalPages = currentBook.totalPages,
             totalDurationMinutes = currentBook.totalDurationMinutes,
@@ -933,7 +1000,27 @@ fun BookDetailScreen(
                         percentage = pct,
                         note = note
                     )
-                    snackbarHostState.showSnackbar("Nota adicionada ao histórico")
+                    snackbarHostState.showSnackbar("Progresso registrado no histórico")
+                }
+            }
+        )
+    }
+
+    if (showAddNoteDialog && currentBook != null) {
+        BookNoteDialog(
+            title = "Nova nota",
+            initialNote = "",
+            initialReferencePage = currentBook.currentPage.takeIf { it > 0 },
+            onDismiss = { showAddNoteDialog = false },
+            onConfirm = { noteText, refPage ->
+                showAddNoteDialog = false
+                scope.launch {
+                    repository.addBookNote(
+                        bookId = currentBook.id,
+                        note = noteText,
+                        referencePage = refPage
+                    )
+                    snackbarHostState.showSnackbar("Nota salva")
                 }
             }
         )
@@ -941,30 +1028,50 @@ fun BookDetailScreen(
 
     val entryToEdit = editingHistoryEntry
     if (entryToEdit != null && currentBook != null) {
-        ReadingHistoryDialog(
-            title = "Editar nota",
-            isAudiobook = currentBook.isAudiobook,
-            totalPages = currentBook.totalPages,
-            totalDurationMinutes = currentBook.totalDurationMinutes,
-            initialPage = entryToEdit.pageNumber,
-            initialDurationMinutes = entryToEdit.durationMinutes,
-            initialPercentage = entryToEdit.percentage,
-            initialNote = entryToEdit.note,
-            onDismiss = { editingHistoryEntry = null },
-            onConfirm = { page, durationMinutes, pct, note ->
-                editingHistoryEntry = null
-                scope.launch {
-                    repository.updateReadingHistoryEntry(
-                        entryToEdit.copy(
-                            pageNumber = page,
-                            durationMinutes = durationMinutes,
-                            percentage = pct,
-                            note = note.trim()
+        if (entryToEdit.entryType == HistoryEntryType.NOTE) {
+            BookNoteDialog(
+                title = "Editar nota",
+                initialNote = entryToEdit.note,
+                initialReferencePage = entryToEdit.pageNumber,
+                onDismiss = { editingHistoryEntry = null },
+                onConfirm = { noteText, refPage ->
+                    editingHistoryEntry = null
+                    scope.launch {
+                        repository.updateReadingHistoryEntry(
+                            entryToEdit.copy(
+                                pageNumber = refPage,
+                                note = noteText.trim()
+                            )
                         )
-                    )
+                    }
                 }
-            }
-        )
+            )
+        } else {
+            ReadingHistoryDialog(
+                title = "Editar progresso",
+                isAudiobook = currentBook.isAudiobook,
+                totalPages = currentBook.totalPages,
+                totalDurationMinutes = currentBook.totalDurationMinutes,
+                initialPage = entryToEdit.pageNumber,
+                initialDurationMinutes = entryToEdit.durationMinutes,
+                initialPercentage = entryToEdit.percentage,
+                initialNote = entryToEdit.note,
+                onDismiss = { editingHistoryEntry = null },
+                onConfirm = { page, durationMinutes, pct, note ->
+                    editingHistoryEntry = null
+                    scope.launch {
+                        repository.updateReadingHistoryEntry(
+                            entryToEdit.copy(
+                                pageNumber = page,
+                                durationMinutes = durationMinutes,
+                                percentage = pct,
+                                note = note.trim()
+                            )
+                        )
+                    }
+                }
+            )
+        }
     }
 
     val pickerTarget = datePickerTarget
@@ -1258,7 +1365,8 @@ private fun EditorialHistoryCard(
                 )
 
                 val badgeLabel = when (entry.entryType) {
-                    HistoryEntryType.PROGRESS, HistoryEntryType.NOTE -> "Nota de leitura"
+                    HistoryEntryType.PROGRESS -> "Progresso"
+                    HistoryEntryType.NOTE -> "Nota"
                     HistoryEntryType.STARTED -> "Leitura iniciada"
                     HistoryEntryType.FINISHED -> "Leitura concluída"
                     HistoryEntryType.STATUS_CHANGE -> "Status"
@@ -1404,9 +1512,9 @@ private fun ReadingHistoryDialog(
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = { noteInput = it },
-                    label = { Text("Nota / citação / pensamento") },
-                    placeholder = { Text("Ex: Capítulo 4 — excelente reviravolta...") },
-                    minLines = 3,
+                    label = { Text("Observação (opcional)") },
+                    placeholder = { Text("Ex: Capítulo 4 concluído") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1421,9 +1529,61 @@ private fun ReadingHistoryDialog(
                         (h * 60 + m).takeIf { hoursInput.isNotBlank() || minsInput.isNotBlank() }
                     } else null
                     val pct = if (usePercentage) percentInput.toFloatOrNull() else null
-                    if (page != null || dur != null || pct != null || noteInput.isNotBlank()) {
+                    if (page != null || dur != null || pct != null) {
                         onConfirm(page, dur, pct, noteInput)
                     }
+                }
+            ) {
+                Text("Salvar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+
+@Composable
+private fun BookNoteDialog(
+    title: String,
+    initialNote: String,
+    initialReferencePage: Int?,
+    onDismiss: () -> Unit,
+    onConfirm: (note: String, referencePage: Int?) -> Unit
+) {
+    var noteInput by remember { mutableStateOf(initialNote) }
+    var refPageInput by remember { mutableStateOf(initialReferencePage?.toString().orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = noteInput,
+                    onValueChange = { noteInput = it },
+                    label = { Text("Nota / citação / reflexão") },
+                    placeholder = { Text("Escreva uma citação ou pensamento sobre o livro...") },
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = refPageInput,
+                    onValueChange = { refPageInput = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Página de referência (opcional)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = noteInput.isNotBlank(),
+                onClick = {
+                    onConfirm(noteInput.trim(), refPageInput.toIntOrNull()?.takeIf { it > 0 })
                 }
             ) {
                 Text("Salvar")

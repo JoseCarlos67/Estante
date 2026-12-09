@@ -339,12 +339,37 @@ class BookRepository(
         )
     }
 
+    /**
+     * Adds a standalone note/quote (`HistoryEntryType.NOTE`) separate from reading progress.
+     * An optional reference page can be recorded without altering the book's current progress.
+     */
+    suspend fun addBookNote(
+        bookId: Long,
+        note: String,
+        referencePage: Int? = null,
+        recordedAt: Long = System.currentTimeMillis()
+    ) {
+        val trimmed = note.trim()
+        if (trimmed.isEmpty()) return
+        val book = bookDao.getBookById(bookId) ?: return
+        bookDao.insertHistoryEntry(
+            ReadingHistoryEntity(
+                bookId = bookId,
+                recordedAt = recordedAt,
+                pageNumber = referencePage?.takeIf { it > 0 },
+                note = trimmed,
+                entryType = HistoryEntryType.NOTE
+            )
+        )
+        bookDao.updateBook(book.copy(updatedAt = System.currentTimeMillis()))
+    }
+
     suspend fun addReadingHistoryEntry(
         bookId: Long,
         pageNumber: Int? = null,
         durationMinutes: Int? = null,
         percentage: Float? = null,
-        note: String,
+        note: String = "",
         recordedAt: Long = System.currentTimeMillis()
     ) {
         val book = bookDao.getBookById(bookId) ?: return
@@ -392,6 +417,22 @@ class BookRepository(
     }
 
     suspend fun updateReadingHistoryEntry(entry: ReadingHistoryEntity) {
+        if (entry.entryType == HistoryEntryType.NOTE) {
+            bookDao.updateHistoryEntry(
+                entry.copy(
+                    pageNumber = entry.pageNumber?.takeIf { it > 0 },
+                    durationMinutes = null,
+                    percentage = null,
+                    note = entry.note.trim()
+                )
+            )
+            val book = bookDao.getBookById(entry.bookId)
+            if (book != null) {
+                bookDao.updateBook(book.copy(updatedAt = System.currentTimeMillis()))
+            }
+            return
+        }
+
         val book = bookDao.getBookById(entry.bookId)
         val normalizedEntry = if (book != null) {
             if (book.isAudiobook && (entry.durationMinutes != null || entry.pageNumber == null)) {
@@ -419,7 +460,7 @@ class BookRepository(
     suspend fun deleteReadingHistoryEntry(entryId: Long) {
         val existing = bookDao.getHistoryEntryById(entryId)
         bookDao.deleteHistoryEntryById(entryId)
-        if (existing != null) {
+        if (existing != null && existing.entryType != HistoryEntryType.NOTE) {
             recalculateBookProgressFromHistory(
                 bookId = existing.bookId,
                 deletedEntryType = existing.entryType
@@ -433,6 +474,7 @@ class BookRepository(
     ) {
         val book = bookDao.getBookById(bookId) ?: return
         val remaining = bookDao.getHistoryForBookOnce(bookId)
+            .filter { it.entryType != HistoryEntryType.NOTE }
 
         var newStatus = book.status
         var newStartedAt = book.startedAt

@@ -895,7 +895,7 @@ private fun ReadingNowCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "+ Nota",
+                            text = "+ Progresso",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -1152,7 +1152,7 @@ private fun QuickProgressNoteDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nova nota — ${book.title}", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text("Registrar progresso — ${book.title}", maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1212,9 +1212,9 @@ private fun QuickProgressNoteDialog(
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = { noteInput = it },
-                    label = { Text("Nota de leitura") },
-                    placeholder = { Text("Anotação, citação ou reflexão...") },
-                    minLines = 3,
+                    label = { Text("Observação (opcional)") },
+                    placeholder = { Text("Ex: Capítulo 4 concluído...") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
