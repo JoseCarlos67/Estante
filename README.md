@@ -1,40 +1,45 @@
 # Estante — Gerenciador Pessoal de Leituras (Android)
 
-Aplicativo Android nativo desenvolvido em **Kotlin + Jetpack Compose** para gerenciar sua biblioteca pessoal de forma rápida, bonita e **offline-first**, com sincronização opcional na sua própria conta do **Google Drive**.
+[![Licença MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-blue.svg)](LICENSE)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF.svg)](https://kotlinlang.org/)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4.svg)](https://developer.android.com/jetpack/compose)
+[![Android](https://img.shields.io/badge/Android-API%2026%2B-3DDC84.svg)](https://developer.android.com/)
+
+Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack Compose**, para organizar sua biblioteca pessoal de forma rápida, bonita e **offline-first** — com suporte a livros físicos, Kindle, celular e audiobooks, importação do Skoob/Goodreads e sincronização opcional na sua própria conta do **Google Drive**.
 
 ---
 
 ## Funcionalidades
 
-### Biblioteca e Organização
-- **Múltiplos formatos**: gerencie livros **Físicos**, **Kindle**, **Celular** e **Audiobooks** (com suporte a narrador e duração total em horas/minutos).
-- **Três modos de visualização**: alterne entre **Lista**, **Grade (2 colunas)** e **Estante 3D** (prateleiras de madeira em perspectiva com bloco de páginas proporcional ao tamanho do livro).
-- **Filtros combináveis**: filtre por **Ano** (seletor dinâmico baseado nas datas das suas leituras), status (*Lendo*, *Lido*, *Quero ler*, *Abandonado*), formato (*Físico*, *Kindle*, *Celular*, *Audiobook*) ou busca instantânea por título, autor ou ISBN.
-- **Seção "Lendo agora"**: destaque no topo da estante com barra de progresso, percentual lido/ouvido e ações rápidas (`+ Nota` e `Marcar lido`).
+### Biblioteca, Organização e Filtros
+- **Múltiplos formatos**: gerencie livros **Físicos**, **Kindle**, **Celular** e **Audiobooks** (com narrador e duração total em horas/minutos).
+- **Três modos de visualização**: alterne entre **Lista**, **Grade (2 colunas uniformes)** e **Estante 3D** (prateleiras de madeira em perspectiva).
+- **Ordenação configurável**: ordene seu acervo por *Recentes*, *Título (A–Z)*, *Autor (A–Z)*, *Melhor nota*, *Data de conclusão* ou *Mais páginas*.
+- **Filtros combináveis**: filtre por **Ano**, **Favoritos**, **Emprestados**, status (*Lendo*, *Lido*, *Quero ler*, *Abandonado*), formato ou busque instantaneamente por título, autor, ISBN, tag ou nome de quem pegou emprestado.
+- **Seção "Lendo agora"**: carrossel no topo com barra de progresso, percentual lido/ouvido e ações rápidas (`+ Progresso` e `Marcar lido`).
 
 ### Cadastro e Identificação de Edições
-- **Leitor de código de barras (CameraX + ML Kit)**: escaneie o código de barras EAN-13/ISBN na contracapa do livro para puxar a edição exata.
-- **Busca por nome, autor ou ISBN**: consulta combinada com **BrasilAPI** (CBL), **Google Books** e **Open Library** (com busca parcial por prefixo e cache permanente offline das capas).
+- **Leitor de código de barras (CameraX + ML Kit)**: escaneie o código EAN-13/ISBN na contracapa para puxar a edição exata.
+- **Busca paralela por nome, autor ou ISBN**: consulta simultânea em **BrasilAPI (CBL)**, **Open Library** e **Google Books** (com circuit-breaker para cota 429, cache em memória, retry automático e cache permanente offline das capas via Coil).
 - **Cadastro e edição manual**: adicione ou edite qualquer campo, incluindo **foto da capa pela galeria** salva localmente no aparelho.
 
-### Acompanhamento de Leitura
-- **Datas automáticas e editáveis**:
-  - Marcar como **Lendo** registra automaticamente a data de início de hoje.
-  - Marcar como **Lido** registra a data de conclusão de hoje e completa o progresso.
-  - Ambas as datas podem ser ajustadas manualmente pelo calendário.
-- **Progresso editável**: barra de progressão sempre visível com edição rápida do **total de páginas** (útil para descontar notas finais/posfácio) ou **duração total do áudio**.
-- **Histórico, notas e comentários**: registre progresso por página, horas/minutos ou porcentagem (`%`), adicione citações e notas ao longo da leitura, avalie de 1 a 5 estrelas e escreva um comentário geral sobre o livro.
+### Acompanhamento de Leitura, Notas e Empréstimos
+- **Datas automáticas e editáveis**: iniciar ou concluir uma leitura preenche as datas automaticamente (ajustáveis pelo calendário).
+- **Progresso editável**: atualize facilmente páginas, horas/minutos ou `%`, com edição rápida do **total de páginas** ou **duração total do áudio** e indicador incremental no histórico (`Página 85 → 120 (+35 págs.)`).
+- **Histórico e Notas separados**: abas independentes para **`Histórico`** (linha do tempo de progresso e marcos) e **`Notas`** (citações e reflexões com página de referência opcional), permitindo anotar tanto de forma avulsa quanto no momento de registrar um progresso.
+- **Meias estrelas (0,5 a 5,0) e Releituras**: avalie com precisão de meia estrela e inicie **releituras** preservando todo o histórico anterior.
+- **Favoritos, Posse, Tags e Empréstimos**: marque livros favoritos (❤️), indique se possui na estante (*Tenho na estante*), organize com **tags personalizadas** e controle **empréstimos** com nome, data e registro rápido de devolução.
 
-### Compartilhamento para Redes Sociais
-- **Gerador de Posts / Templates**: crie imagens em alta resolução no formato **Story (1080×1920)** ou **Miniatura (1080×540)** com prévia ao vivo.
-- **Personalização completa**: fundo com capa desfocada (com controle de intensidade), cor sólida ou **PNG transparente** (para colar como adesivo sobre fotos nos Stories), cor do título, avaliação, progresso, comentário/nota no estilo *Notas*, bordas arredondadas e borda colorida.
-- **Compartilhar, Copiar ou Download** direto para a galeria (`Pictures/Estante`).
+### Compartilhamento para Redes Sociais e Retrospectiva Anual
+- **Gerador de Posts / Templates**: crie imagens em alta resolução no formato **Story (1080×1920)** ou **Miniatura (1080×540)** com prévia ao vivo, fundo com capa desfocada / cor sólida / **PNG transparente**, avaliação com meias estrelas, progresso e card de nota/citação.
+- **Retrospectiva Anual ("Wrapped")**: gere e compartilhe um card PNG vertical (`1080×1920`) com o resumo do seu ano literário (livros lidos, páginas, horas de audiobook, nota média, ritmo diário, capas dos destaques e autores mais lidos).
 
-### Estatísticas, Temas e Backup
-- **Histórico & Estatísticas**: meta anual configurável, gráfico mensal de livros concluídos, páginas lidas (no ano e no total), tempo ouvido em Audiobooks (no ano e no total), distribuição por formato/status e atividade recente.
-- **4 paletas de cores (Claro e Escuro) + Ícone dinâmico**: *Tinta & Índigo*, *Esmeralda*, *Ametista* e *Âmbar & Carvão* — o ícone do app na tela inicial muda automaticamente para combinar com a paleta escolhida.
+### Estatísticas, Temas, CSV e Backup
+- **Histórico & Estatísticas**: meta anual editável, métricas do ano e totais, gráfico mensal de leituras (com destaque para o mês atual), ritmo diário (`págs/dia`), média mensal, sequência de dias lendo (*streak*), top autores e top editoras.
+- **4 paletas de cores (Claro e Escuro) + Ícone dinâmico**: *Tinta & Índigo*, *Esmeralda*, *Ametista* e *Âmbar & Carvão* — o ícone do app muda automaticamente para combinar com a paleta escolhida.
+- **Importar e Exportar CSV (Skoob / Goodreads)**: importe sua estante do Skoob ou Goodreads sem duplicar livros existentes (importando inclusive favoritos, posse e notas com meia estrela), com busca paralela automática de capas e número de páginas, ou exporte todo seu acervo para planilhas.
 - **Backup no Google Drive + Backup local (JSON)**:
-  - Salve e restaure sua biblioteca na pasta privada (`appDataFolder`) da sua conta Google, com opção de **Backup automático** silencioso em segundo plano.
+  - Sincronização segura na pasta privada (`appDataFolder`) da sua conta Google com **Backup automático** e mesclagem inteligente sem sobrescrever alterações remotas nem perder a tela aberta.
   - Exportação e importação local em arquivo `.json`.
 
 ---
@@ -42,9 +47,9 @@ Aplicativo Android nativo desenvolvido em **Kotlin + Jetpack Compose** para gere
 ## Tecnologias Utilizadas
 
 - **Linguagem & UI**: Kotlin 2.0, Jetpack Compose, Material 3, Navigation Compose
-- **Persistência local**: Room (SQLite com migrações), DataStore Preferences
+- **Persistência local**: Room (SQLite com migrações `v1 → v2 → v3`), DataStore Preferences
 - **Câmera & Código de barras**: CameraX + Google ML Kit Barcode Scanning
-- **Rede & Imagens**: OkHttp, Kotlinx Serialization, Coil (com cache offline persistente)
+- **Rede & Imagens**: OkHttp (pool HTTP compartilhado), Kotlinx Serialization, Coil (cache offline persistente)
 - **Nuvem**: Google Play Services Auth (`AuthorizationClient`) + Google Drive REST API v3
 
 ---
@@ -54,7 +59,7 @@ Aplicativo Android nativo desenvolvido em **Kotlin + Jetpack Compose** para gere
 ### Requisitos
 - **JDK 17+**
 - **Android SDK 35** (`compileSdk = 35`, `minSdk = 26`)
-- **Android Studio** (Ladybug ou mais recente) ou linha de comando via Gradle Wrapper
+- **Android Studio** (Ladybug ou mais recente) ou Gradle Wrapper via terminal
 
 ### Build pela linha de comando
 ```bash
@@ -64,7 +69,7 @@ Aplicativo Android nativo desenvolvido em **Kotlin + Jetpack Compose** para gere
 # Gerar APK de debug
 ./gradlew assembleDebug
 
-# Gerar APK de release otimizado (R8 + shrinkResources)
+# Gerar APK de release otimizado (R8 + shrinkResources -> app/build/outputs/apk/release/Estante.apk)
 ./gradlew assembleRelease
 ```
 
@@ -81,19 +86,30 @@ Para habilitar o backup na nuvem em uma nova assinatura/projeto:
 ```text
 app/src/main/java/com/carlos/estante/
 ├── data/
-│   ├── backup/        # Backup JSON, GoogleDriveBackupClient e AutoDriveBackupCoordinator
-│   ├── local/         # Entidades Room, BookDao, EstanteDatabase e UserPreferencesRepository
-│   ├── remote/        # BookLookupService (BrasilAPI, Google Books, Open Library)
+│   ├── backup/        # BackupManager (JSON + merge), SkoobCsvImporter (CSV import/export),
+│   │                  # GoogleDriveBackupClient e AutoDriveBackupCoordinator
+│   ├── local/         # Entidades Room, BookDao, EstanteDatabase (v3) e UserPreferencesRepository
+│   ├── remote/        # BookLookupService (BrasilAPI, Open Library, Google Books)
 │   └── repository/    # BookRepository
 ├── domain/            # StatusTransitionHelper e StatsCalculator
 └── ui/
-    ├── components/    # BookCover, EditorialCard, badges e formatadores
-    ├── detail/        # BookDetailScreen
-    ├── library/       # LibraryScreen (Lista, Grade) e Bookshelf3D
+    ├── components/    # BookCover, EditorialCard, StarRatingBar (meias estrelas), badges e formatadores
+    ├── detail/        # BookDetailScreen (progresso, notas, tags, empréstimos e releituras)
+    ├── library/       # LibraryScreen (Lista, Grade, ordenação, filtros) e Bookshelf3D
     ├── manual/        # ManualBookScreen (cadastro/edição + galeria)
     ├── scanner/       # BarcodeScannerScreen (CameraX + ML Kit)
     ├── search/        # SearchBookScreen
-    ├── share/         # PostGeneratorScreen e PostImageRenderer
-    ├── stats/         # StatsScreen
+    ├── share/         # PostGeneratorScreen, PostImageRenderer e WrappedImageRenderer
+    ├── stats/         # StatsScreen (estatísticas, retrospectiva, temas e backups)
     └── theme/         # EstanteTheme (4 paletas Claro/Escuro) e AppIconManager
 ```
+
+---
+
+## Contribuindo
+
+Contribuições são muito bem-vindas! Veja o guia em [CONTRIBUTING.md](CONTRIBUTING.md) para saber como configurar o ambiente, rodar os testes e enviar Pull Requests.
+
+## Licença
+
+Este projeto está licenciado sob a **Licença MIT** — veja o arquivo [LICENSE](LICENSE) para mais detalhes.
