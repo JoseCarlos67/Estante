@@ -36,17 +36,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -277,7 +277,7 @@ fun CharacterMapScreen(
                         containerColor = ext.cardBackground,
                         contentColor = MaterialTheme.colorScheme.primary
                     ) {
-                        Icon(Icons.Filled.Link, contentDescription = "Nova conexão")
+                        Icon(Icons.Rounded.Link, contentDescription = "Nova conexão")
                     }
                 }
                 FloatingActionButton(
@@ -285,7 +285,7 @@ fun CharacterMapScreen(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
-                    Icon(Icons.Filled.PersonAdd, contentDescription = "Novo personagem")
+                    Icon(Icons.Rounded.PersonAdd, contentDescription = "Novo personagem")
                 }
             }
         }
@@ -310,7 +310,7 @@ fun CharacterMapScreen(
                 ) {
                     IconButton(onClick = onNavigateBack, modifier = Modifier.size(36.dp)) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Voltar",
                             tint = MaterialTheme.colorScheme.onBackground
                         )
@@ -340,7 +340,7 @@ fun CharacterMapScreen(
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Download,
+                            imageVector = Icons.Rounded.Download,
                             contentDescription = "Importar mapa",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
@@ -359,7 +359,7 @@ fun CharacterMapScreen(
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Upload,
+                                imageVector = Icons.Rounded.Upload,
                                 contentDescription = "Exportar mapa JSON",
                                 tint = ext.mutedText,
                                 modifier = Modifier.size(19.dp)
@@ -379,7 +379,7 @@ fun CharacterMapScreen(
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.AutoFixHigh,
+                                imageVector = Icons.Rounded.AutoFixHigh,
                                 contentDescription = "Auto-organizar mapa",
                                 tint = ext.tealAccent,
                                 modifier = Modifier.size(20.dp)
@@ -457,7 +457,7 @@ fun CharacterMapScreen(
                         onClick = { showAddCharacterDialog = true },
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Adicionar primeiro personagem")
                     }
@@ -467,7 +467,7 @@ fun CharacterMapScreen(
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, ext.cardBorder)
                     ) {
-                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Importar mapa (JSON ou outro livro)")
                     }
@@ -811,7 +811,7 @@ fun CharacterMapScreen(
                                         onClick = { selectedCharacterId = null },
                                         modifier = Modifier.size(28.dp)
                                     ) {
-                                        Icon(Icons.Filled.Close, contentDescription = "Fechar", tint = ext.mutedText, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Close, contentDescription = "Fechar", tint = ext.mutedText, modifier = Modifier.size(18.dp))
                                     }
                                 }
 
@@ -871,7 +871,7 @@ fun CharacterMapScreen(
                                                 .weight(1f)
                                                 .height(36.dp)
                                         ) {
-                                            Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(15.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text("Conectar", style = MaterialTheme.typography.labelMedium)
                                         }
@@ -883,7 +883,7 @@ fun CharacterMapScreen(
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                         modifier = Modifier.height(36.dp)
                                     ) {
-                                        Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text("Editar", style = MaterialTheme.typography.labelMedium)
                                     }
@@ -892,7 +892,7 @@ fun CharacterMapScreen(
                                         modifier = Modifier.size(36.dp)
                                     ) {
                                         Icon(
-                                            Icons.Filled.Delete,
+                                            Icons.Rounded.Delete,
                                             contentDescription = "Excluir personagem",
                                             tint = MaterialTheme.colorScheme.error,
                                             modifier = Modifier.size(18.dp)
@@ -919,11 +919,11 @@ fun CharacterMapScreen(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     placeholder = { Text("Buscar personagem, apelido ou descrição...") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = ext.mutedText) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = ext.mutedText) },
                     trailingIcon = if (searchQuery.isNotEmpty()) {
                         {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Limpar", tint = ext.mutedText)
+                                Icon(Icons.Rounded.Close, contentDescription = "Limpar", tint = ext.mutedText)
                             }
                         }
                     } else null,
@@ -1006,13 +1006,13 @@ fun CharacterMapScreen(
                                             onClick = { editingCharacter = character },
                                             modifier = Modifier.size(30.dp)
                                         ) {
-                                            Icon(Icons.Filled.Edit, contentDescription = "Editar", tint = ext.mutedText, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.Edit, contentDescription = "Editar", tint = ext.mutedText, modifier = Modifier.size(16.dp))
                                         }
                                         IconButton(
                                             onClick = { deletingCharacter = character },
                                             modifier = Modifier.size(30.dp)
                                         ) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "Excluir", tint = ext.mutedText, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Rounded.Delete, contentDescription = "Excluir", tint = ext.mutedText, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
@@ -1308,7 +1308,7 @@ private fun CharacterEditorDialog(
                 ) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Fechar", tint = ext.mutedText, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Fechar", tint = ext.mutedText, modifier = Modifier.size(18.dp))
                     }
                 }
 
@@ -1424,7 +1424,7 @@ private fun CharacterEditorDialog(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                Icons.Filled.Add,
+                                Icons.Rounded.Add,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(14.dp)
@@ -1614,7 +1614,7 @@ private fun RelationEditorDialog(
                 ) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Fechar", tint = ext.mutedText, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Fechar", tint = ext.mutedText, modifier = Modifier.size(18.dp))
                     }
                 }
 
@@ -1750,7 +1750,7 @@ private fun RelationEditorDialog(
                         onClick = onDelete,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Remover esta relação", color = MaterialTheme.colorScheme.error)
                     }
@@ -1824,7 +1824,7 @@ private fun ImportCharactersDialog(
                         )
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Fechar", tint = ext.mutedText, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Fechar", tint = ext.mutedText, modifier = Modifier.size(18.dp))
                     }
                 }
 
@@ -1835,7 +1835,7 @@ private fun ImportCharactersDialog(
                         .fillMaxWidth()
                         .height(42.dp)
                 ) {
-                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Escolher arquivo JSON", fontWeight = FontWeight.Bold)
                 }

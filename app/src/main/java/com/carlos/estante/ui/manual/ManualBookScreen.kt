@@ -22,8 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -155,7 +155,7 @@ fun ManualBookScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
                     }
                 }
             )
@@ -208,7 +208,7 @@ fun ManualBookScreen(
                             border = BorderStroke(1.dp, ext.cardBorder)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.PhotoLibrary,
+                                imageVector = Icons.Rounded.PhotoLibrary,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )

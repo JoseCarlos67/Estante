@@ -23,18 +23,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AccountTree
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -164,7 +165,7 @@ fun BookDetailScreen(
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = "Voltar",
                                 tint = MaterialTheme.colorScheme.onBackground
                             )
@@ -185,28 +186,28 @@ fun BookDetailScreen(
                             }
                         ) {
                             Icon(
-                                imageVector = if (currentBook.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                imageVector = if (currentBook.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = if (currentBook.isFavorite) "Remover dos favoritos" else "Favoritar",
                                 tint = if (currentBook.isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground
                             )
                         }
                         IconButton(onClick = { onGeneratePost(bookId) }) {
                             Icon(
-                                imageVector = Icons.Filled.Share,
+                                imageVector = Icons.Rounded.Share,
                                 contentDescription = "Gerar post para redes sociais",
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
                         IconButton(onClick = { onEditBook(bookId) }) {
                             Icon(
-                                imageVector = Icons.Filled.Edit,
+                                imageVector = Icons.Rounded.Edit,
                                 contentDescription = "Editar edição",
                                 tint = ext.mutedText
                             )
                         }
                         IconButton(onClick = { showDeleteConfirm = true }) {
                             Icon(
-                                imageVector = Icons.Filled.Delete,
+                                imageVector = Icons.Rounded.Delete,
                                 contentDescription = "Excluir livro",
                                 tint = ext.mutedText
                             )
@@ -307,7 +308,7 @@ fun BookDetailScreen(
                                         .padding(vertical = 2.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Replay,
+                                        imageVector = Icons.Rounded.Replay,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(14.dp)
@@ -503,8 +504,8 @@ fun BookDetailScreen(
                                     .weight(1f)
                                     .height(38.dp)
                             ) {
-                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Text("Progresso", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                             }
                             OutlinedButton(
@@ -516,8 +517,8 @@ fun BookDetailScreen(
                                     .weight(1f)
                                     .height(38.dp)
                             ) {
-                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Text("Nova nota", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                             }
                         }
@@ -601,7 +602,7 @@ fun BookDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.AccountTree,
+                                        imageVector = Icons.Rounded.AccountTree,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(20.dp)
@@ -628,7 +629,7 @@ fun BookDetailScreen(
                             }
                         }
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = "Abrir mapa de personagens",
                             tint = ext.mutedText
                         )
@@ -686,7 +687,7 @@ fun BookDetailScreen(
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Icon(
-                                            imageVector = Icons.Filled.Close,
+                                            imageVector = Icons.Rounded.Close,
                                             contentDescription = "Remover tag $tag",
                                             tint = ext.mutedText,
                                             modifier = Modifier.size(13.dp)
@@ -731,7 +732,7 @@ fun BookDetailScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Person,
+                                            imageVector = Icons.Rounded.Handshake,
                                             contentDescription = null,
                                             tint = Color(0xFFF59E0B),
                                             modifier = Modifier.size(20.dp)
@@ -773,7 +774,7 @@ fun BookDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Person,
+                                        imageVector = Icons.Rounded.Handshake,
                                         contentDescription = null,
                                         tint = ext.mutedText,
                                         modifier = Modifier.size(16.dp)
@@ -1500,7 +1501,7 @@ private fun EditorialHistoryCard(
                     if (!isMilestone) {
                         IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
                             Icon(
-                                imageVector = Icons.Filled.Edit,
+                                imageVector = Icons.Rounded.Edit,
                                 contentDescription = "Editar",
                                 tint = ext.mutedText,
                                 modifier = Modifier.size(15.dp)
@@ -1509,7 +1510,7 @@ private fun EditorialHistoryCard(
                     }
                     IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
                         Icon(
-                            imageVector = Icons.Filled.Delete,
+                            imageVector = Icons.Rounded.Delete,
                             contentDescription = "Excluir",
                             tint = ext.mutedText,
                             modifier = Modifier.size(15.dp)
@@ -1595,7 +1596,7 @@ private fun ReadingHistoryDialog(
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Fechar",
                             tint = ext.mutedText,
                             modifier = Modifier.size(18.dp)
@@ -1803,7 +1804,7 @@ private fun BookNoteDialog(
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Fechar",
                             tint = ext.mutedText,
                             modifier = Modifier.size(18.dp)

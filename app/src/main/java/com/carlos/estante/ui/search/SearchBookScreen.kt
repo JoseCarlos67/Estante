@@ -23,12 +23,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -140,7 +140,7 @@ fun SearchBookScreen(
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Voltar",
                         tint = MaterialTheme.colorScheme.onBackground
                     )
@@ -187,7 +187,7 @@ fun SearchBookScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Search,
+                                imageVector = Icons.Rounded.Search,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(16.dp)
@@ -217,7 +217,7 @@ fun SearchBookScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.QrCodeScanner,
+                                imageVector = Icons.Rounded.QrCodeScanner,
                                 contentDescription = null,
                                 tint = ext.mutedText,
                                 modifier = Modifier.size(16.dp)
@@ -250,7 +250,7 @@ fun SearchBookScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Search,
+                        imageVector = Icons.Rounded.Search,
                         contentDescription = null,
                         tint = ext.mutedText,
                         modifier = Modifier.size(20.dp)
@@ -285,7 +285,7 @@ fun SearchBookScreen(
                             modifier = Modifier.size(30.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Clear,
+                                imageVector = Icons.Rounded.Close,
                                 contentDescription = "Limpar",
                                 tint = ext.mutedText,
                                 modifier = Modifier.size(18.dp)
@@ -365,7 +365,7 @@ fun SearchBookScreen(
                                 onClick = { onOpenManualAdd(StatusTransitionHelper.normalizeIsbn(query)) },
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Icon(Icons.Filled.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Cadastro manual")
                             }
@@ -428,7 +428,7 @@ fun SearchBookScreen(
                                 border = BorderStroke(1.dp, ext.cardBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Filled.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Não achou sua edição? Cadastrar manualmente")
                             }
@@ -460,7 +460,7 @@ fun SearchBookScreen(
                                 border = BorderStroke(1.dp, ext.cardBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(Icons.Filled.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Ou cadastrar livro manualmente")
                             }
@@ -708,7 +708,7 @@ private fun CompactEditionCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Filled.Add,
+                        imageVector = Icons.Rounded.Add,
                         contentDescription = "Selecionar edição",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)

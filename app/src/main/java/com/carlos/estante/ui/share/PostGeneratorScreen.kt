@@ -30,12 +30,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -194,7 +194,7 @@ fun PostGeneratorScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onNavigateBack, modifier = Modifier.size(36.dp)) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Voltar"
                         )
                     }
@@ -439,7 +439,7 @@ fun PostGeneratorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = ext.mutedText)
+                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = ext.mutedText)
                     }
                     DropdownMenu(
                         expanded = showCommentDropdown,
@@ -504,7 +504,7 @@ fun PostGeneratorScreen(
                             onClick = { generatedBitmap = null },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Filled.Close, contentDescription = "Fechar")
+                            Icon(Icons.Rounded.Close, contentDescription = "Fechar")
                         }
                     }
 
@@ -531,7 +531,7 @@ fun PostGeneratorScreen(
                                 .weight(1.2f)
                                 .height(40.dp)
                         ) {
-                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Compartilhar", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
@@ -554,7 +554,7 @@ fun PostGeneratorScreen(
                                 .weight(0.9f)
                                 .height(40.dp)
                         ) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Copiar", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
@@ -578,7 +578,7 @@ fun PostGeneratorScreen(
                                 .weight(1f)
                                 .height(40.dp)
                         ) {
-                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Download", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }

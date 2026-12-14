@@ -16,13 +16,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.StarHalf
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.TabletMac
-import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.StarHalf
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.TabletMac
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -78,10 +78,10 @@ fun formatDurationMinutes(totalMinutes: Int): String {
 }
 
 fun BookFormat.icon(): ImageVector = when (this) {
-    BookFormat.PHYSICAL -> Icons.AutoMirrored.Filled.MenuBook
-    BookFormat.KINDLE -> Icons.Filled.TabletMac
-    BookFormat.MOBILE -> Icons.Filled.PhoneAndroid
-    BookFormat.AUDIOBOOK -> Icons.Filled.Headphones
+    BookFormat.PHYSICAL -> Icons.AutoMirrored.Rounded.MenuBook
+    BookFormat.KINDLE -> Icons.Rounded.TabletMac
+    BookFormat.MOBILE -> Icons.Rounded.PhoneAndroid
+    BookFormat.AUDIOBOOK -> Icons.Rounded.Headphones
 }
 
 /**
@@ -245,9 +245,9 @@ fun StarRatingBar(
             val fullValue = star.toFloat()
             val halfValue = star - 0.5f
             val iconVector = when {
-                current >= fullValue -> Icons.Filled.Star
-                current >= halfValue -> Icons.AutoMirrored.Filled.StarHalf
-                else -> Icons.Outlined.StarOutline
+                current >= fullValue -> Icons.Rounded.Star
+                current >= halfValue -> Icons.AutoMirrored.Rounded.StarHalf
+                else -> Icons.Rounded.StarBorder
             }
             val isHighlighted = current >= halfValue
             Icon(

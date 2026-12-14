@@ -21,9 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.LibraryBooks
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -424,7 +424,7 @@ private fun EstanteBottomBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BottomNavIconItem(
-                    icon = Icons.AutoMirrored.Filled.LibraryBooks,
+                    icon = Icons.AutoMirrored.Rounded.LibraryBooks,
                     label = "Estante",
                     selected = isLibrarySelected,
                     onClick = onLibraryClick
@@ -442,7 +442,7 @@ private fun EstanteBottomBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Add,
+                            imageVector = Icons.Rounded.Add,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(18.dp)
@@ -457,7 +457,7 @@ private fun EstanteBottomBar(
                 }
 
                 BottomNavIconItem(
-                    icon = Icons.Filled.History,
+                    icon = Icons.Rounded.History,
                     label = "Histórico",
                     selected = isHistorySelected,
                     onClick = onHistoryClick

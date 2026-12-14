@@ -21,26 +21,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.BrightnessAuto
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -261,7 +261,7 @@ fun LibraryScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.CalendarToday,
+                                    imageVector = Icons.Rounded.CalendarToday,
                                     contentDescription = null,
                                     tint = ext.mutedText,
                                     modifier = Modifier.size(12.dp)
@@ -275,32 +275,46 @@ fun LibraryScreen(
                             }
                         }
 
-                        IconButton(
-                            onClick = onToggleTheme,
-                            modifier = Modifier.size(34.dp)
+                        Surface(
+                            shape = CircleShape,
+                            color = ext.cardBackground,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable { onToggleTheme() }
                         ) {
-                            Icon(
-                                imageVector = when (themeMode) {
-                                    AppThemeMode.LIGHT -> Icons.Filled.LightMode
-                                    AppThemeMode.DARK -> Icons.Filled.DarkMode
-                                    AppThemeMode.SYSTEM -> Icons.Filled.BrightnessAuto
-                                },
-                                contentDescription = "Alternar tema (${themeMode.label})",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = when (themeMode) {
+                                        AppThemeMode.LIGHT -> Icons.Rounded.LightMode
+                                        AppThemeMode.DARK -> Icons.Rounded.DarkMode
+                                        AppThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
+                                    },
+                                    contentDescription = "Alternar tema (${themeMode.label})",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
 
-                        IconButton(
-                            onClick = onOpenSettings,
-                            modifier = Modifier.size(34.dp)
+                        Surface(
+                            shape = CircleShape,
+                            color = ext.cardBackground,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable { onOpenSettings() }
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Settings,
-                                contentDescription = "Configurações",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = "Configurações",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -323,7 +337,7 @@ fun LibraryScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Search,
+                            imageVector = Icons.Rounded.Search,
                             contentDescription = null,
                             tint = ext.mutedText,
                             modifier = Modifier.size(20.dp)
@@ -354,7 +368,7 @@ fun LibraryScreen(
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Clear,
+                                    imageVector = Icons.Rounded.Close,
                                     contentDescription = "Limpar",
                                     tint = ext.mutedText,
                                     modifier = Modifier.size(18.dp)
@@ -366,7 +380,7 @@ fun LibraryScreen(
                             modifier = Modifier.size(34.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.QrCodeScanner,
+                                imageVector = Icons.Rounded.QrCodeScanner,
                                 contentDescription = "Ler código de barras",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
@@ -484,7 +498,7 @@ fun LibraryScreen(
                                 modifier = Modifier.clickable { showSortMenu = true }
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Sort,
+                                    imageVector = Icons.AutoMirrored.Rounded.Sort,
                                     contentDescription = "Ordenar acervo",
                                     tint = if (isCustomSort) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
                                     modifier = Modifier
@@ -524,9 +538,9 @@ fun LibraryScreen(
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 val toggleItems = listOf(
-                                    Triple(ShelfViewMode.LIST, Icons.AutoMirrored.Filled.ViewList, "Exibir em lista"),
-                                    Triple(ShelfViewMode.GRID, Icons.Filled.GridView, "Exibir em grade"),
-                                    Triple(ShelfViewMode.SHELF_3D, Icons.Filled.ViewInAr, "Exibir estante 3D")
+                                    Triple(ShelfViewMode.LIST, Icons.AutoMirrored.Rounded.ViewList, "Exibir em lista"),
+                                    Triple(ShelfViewMode.GRID, Icons.Rounded.GridView, "Exibir em grade"),
+                                    Triple(ShelfViewMode.SHELF_3D, Icons.Rounded.ViewInAr, "Exibir estante 3D")
                                 )
                                 toggleItems.forEach { (mode, icon, desc) ->
                                     val selected = viewMode == mode
@@ -577,7 +591,7 @@ fun LibraryScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.CalendarToday,
+                                        imageVector = Icons.Rounded.CalendarToday,
                                         contentDescription = null,
                                         tint = if (yearSelected) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
                                         modifier = Modifier.size(13.dp)
@@ -589,7 +603,7 @@ fun LibraryScreen(
                                         color = if (yearSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                     )
                                     Icon(
-                                        imageVector = Icons.Filled.ArrowDropDown,
+                                        imageVector = Icons.Rounded.ArrowDropDown,
                                         contentDescription = "Selecionar ano",
                                         tint = if (yearSelected) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
                                         modifier = Modifier.size(18.dp)
@@ -907,7 +921,7 @@ private fun ReadingNowCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.NoteAdd,
+                            imageVector = Icons.Rounded.BookmarkAdd,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(16.dp)
@@ -935,7 +949,7 @@ private fun ReadingNowCard(
                         .height(40.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Check,
+                        imageVector = Icons.Rounded.Check,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
@@ -1210,7 +1224,7 @@ private fun QuickProgressNoteDialog(
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Fechar",
                             tint = ext.mutedText,
                             modifier = Modifier.size(18.dp)
