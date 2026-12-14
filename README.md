@@ -63,17 +63,31 @@ Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack 
   - **Importar / Exportar CSV (Skoob / Goodreads)**: importe sua estante sem duplicar livros existentes (com busca paralela automática de capas e páginas) ou exporte todo seu acervo para planilhas.
   - **Backup local em JSON**: exportação e restauração completa em arquivo `.json`.
 
-### App Linux — Editor de Mapa de Personagens (Desktop)
-O projeto também inclui um aplicativo nativo para **Linux (GTK 4 + WebKit 6)** em [desktop/estante-mapa](desktop/estante-mapa) para montar e editar árvores de personagens confortavelmente com mouse e teclado no PC, 100% compatível com o formato JSON do Android:
-```bash
-# Abrir o editor no Linux (ou passando um mapa .json já existente)
-./desktop/estante-mapa
-./desktop/estante-mapa caminho/para/mapa.json
+### App Desktop (Linux & Windows) — Editor de Mapa de Personagens
+O projeto inclui um aplicativo desktop para **Linux e Windows** em [desktop/](desktop/) para montar e editar árvores de personagens confortavelmente com mouse e teclado no PC, 100% compatível com o formato JSON do Android:
 
-# Opcional: instalar atalho no menu de aplicativos do Linux
-./desktop/install-desktop.sh
-```
-Inclui a mesma física de repulsão do Android, os 10 grupos padrão + grupos personalizados por livro, exportação em **JSON** e **PNG**, além de envio em 1 clique direto para a pasta **Downloads** do celular conectado via USB (`ADB`).
+- **Linux (GTK 4 + WebKit 6 nativo):**
+  ```bash
+  # Abrir o editor (ou passando um mapa .json já existente)
+  ./desktop/estante-mapa
+  ./desktop/estante-mapa caminho/para/mapa.json
+
+  # Instalar atalho com ícone no menu de aplicativos
+  ./desktop/install-desktop.sh
+  ```
+- **Windows (Python 3 — janela nativa via `pywebview` / WebView2 ou modo app do Edge/Chrome sem dependências):**
+  ```powershell
+  # Executar diretamente (ou dê duplo clique em desktop\estante-mapa.bat)
+  .\desktop\estante-mapa.bat
+
+  # Opcional: janela nativa WebView2
+  pip install -r desktop\requirements-windows.txt
+
+  # Opcional: criar atalhos com ícone (.ico) na Área de Trabalho e Menu Iniciar
+  powershell -ExecutionPolicy Bypass -File .\desktop\install-windows.ps1
+  ```
+
+Inclui ícone próprio (`.svg`, `.png` e `.ico`), a mesma física de repulsão do Android, os 10 grupos padrão + grupos personalizados por livro, exportação em **JSON** e **PNG**, além de envio em 1 clique direto para a pasta **Downloads** do celular conectado via USB (`ADB`).
 
 ---
 

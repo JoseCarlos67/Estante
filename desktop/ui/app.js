@@ -144,11 +144,19 @@
     toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3400);
   }
 
-  function hasNativeBridge() {
+  function hasGtkBridge() {
     return Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.estante);
   }
 
-  function postNative(payload) {
+  function hasPyWebViewBridge() {
+    return Boolean(window.pywebview && window.pywebview.api);
+  }
+
+  function isLocalHttpMode() {
+    return window.location.protocol === "http:" || window.location.protocol === "https:";
+  }
+
+  function postGtk(payload) {
     window.webkit.messageHandlers.estante.postMessage(JSON.stringify(payload));
   }
 
@@ -1231,10 +1239,13 @@
     renderAll();
   });
 
-  // Import / Export / ADB Push
-  document.getElementById("btnImportJson").addEventListener("click", () => {
-    if (hasNativeBridge()) {
-      postNative({ action: "open_json" });
+  // Import / Export / ADB Push (Linux GTK4 + Windows pywebview + Local HTTP/Browser fallback)
+  document.getElementById("btnImportJson").addEventListener("click", async () => {
+    if (hasGtkBridge()) {
+      postGtk({ action: "open_json" });
+    } else if (hasPyWebViewBridge()) {
+      const res = await window.pywebview.api.open_json();
+      if (res && res.content) importAndroidJson(res.content, res.name);
     } else {
       browserFileInput.value = "";
       browserFileInput.click();
@@ -1248,14 +1259,17 @@
     importAndroidJson(text, file.name);
   });
 
-  document.getElementById("btnExportJson").addEventListener("click", () => {
+  document.getElementById("btnExportJson").addEventListener("click", async () => {
     if (state.characters.length === 0) {
       showToast("Adicione pelo menos 1 personagem antes de exportar.", true);
       return;
     }
     const content = exportAndroidJson();
-    if (hasNativeBridge()) {
-      postNative({ action: "save_json", content, bookTitle: state.bookTitle });
+    if (hasGtkBridge()) {
+      postGtk({ action: "save_json", content, bookTitle: state.bookTitle });
+    } else if (hasPyWebViewBridge()) {
+      const res = await window.pywebview.api.save_json(content, state.bookTitle);
+      if (res && !res.cancelled) showToast(res.message || "Exportado!", !res.ok);
     } else {
       const blob = new Blob([content], { type: "application/json" });
       const a = document.createElement("a");
@@ -1266,32 +1280,52 @@
     }
   });
 
-  document.getElementById("btnExportPng").addEventListener("click", () => {
+  document.getElementById("btnExportPng").addEventListener("click", async () => {
     const dataUrl = exportPngDataUrl();
     if (!dataUrl) {
       showToast("Adicione pelo menos 1 personagem antes de exportar PNG.", true);
       return;
     }
-    if (hasNativeBridge()) {
-      postNative({ action: "save_png", dataUrl, bookTitle: state.bookTitle });
+    if (hasGtkBridge()) {
+      postGtk({ action: "save_png", dataUrl, bookTitle: state.bookTitle });
+    } else if (hasPyWebViewBridge()) {
+      const res = await window.pywebview.api.save_png(dataUrl, state.bookTitle);
+      if (res && !res.cancelled) showToast(res.message || "PNG salvo!", !res.ok);
     } else {
       const a = document.createElement("a");
       a.href = dataUrl;
       a.download = `mapa-${(state.bookTitle || "estante").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
       a.click();
+      showToast("PNG exportado!");
     }
   });
 
-  document.getElementById("btnPushAdb").addEventListener("click", () => {
+  document.getElementById("btnPushAdb").addEventListener("click", async () => {
     if (state.characters.length === 0) {
       showToast("Adicione pelo menos 1 personagem antes de enviar.", true);
       return;
     }
-    if (!hasNativeBridge()) {
-      showToast("Envio direto via ADB disponível apenas no app Linux desktop.", true);
-      return;
+    const content = exportAndroidJson();
+    if (hasGtkBridge()) {
+      postGtk({ action: "push_adb", content, bookTitle: state.bookTitle });
+    } else if (hasPyWebViewBridge()) {
+      const res = await window.pywebview.api.push_adb(content, state.bookTitle);
+      if (res) showToast(res.message, !res.ok);
+    } else if (isLocalHttpMode()) {
+      try {
+        const resp = await fetch("/api/push-adb", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content, bookTitle: state.bookTitle }),
+        });
+        const res = await resp.json();
+        showToast(res.message, !res.ok);
+      } catch (err) {
+        showToast("Erro ao comunicar com o servidor local ADB.", true);
+      }
+    } else {
+      showToast("Envio direto via ADB disponível ao executar pelo app desktop.", true);
     }
-    postNative({ action: "push_adb", content: exportAndroidJson(), bookTitle: state.bookTitle });
   });
 
   // Inspector bindings
@@ -1533,6 +1567,14 @@
 
   // Boot
   restoreLocal();
+  if (isLocalHttpMode()) {
+    fetch("/api/initial")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data && data.content) importAndroidJson(data.content, data.name);
+      })
+      .catch(() => {});
+  }
   requestAnimationFrame(() => {
     fitViewport();
     renderAll();

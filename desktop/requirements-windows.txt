@@ -1,0 +1,2 @@
+# Opcional para janela nativa WebView2 no Windows (o app também funciona sem instalar nada via Edge/Chrome):
+pywebview>=5.0
