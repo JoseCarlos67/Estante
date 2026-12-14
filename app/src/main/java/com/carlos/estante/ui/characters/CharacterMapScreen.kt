@@ -113,11 +113,44 @@ import kotlin.math.sin
 
 fun CharacterRole.accentColor(): Color = when (this) {
     CharacterRole.PROTAGONIST -> Color(0xFF6366F1)
+    CharacterRole.ANTAGONIST -> Color(0xFFEF4444)
     CharacterRole.ALLY -> Color(0xFF14B8A6)
     CharacterRole.FAMILY -> Color(0xFFF59E0B)
-    CharacterRole.ANTAGONIST -> Color(0xFFEF4444)
+    CharacterRole.MENTOR -> Color(0xFF8B5CF6)
+    CharacterRole.ROMANCE -> Color(0xFFEC4899)
+    CharacterRole.RIVAL -> Color(0xFFF97316)
+    CharacterRole.HISTORICAL -> Color(0xFF06B6D4)
+    CharacterRole.FACTION -> Color(0xFF10B981)
     CharacterRole.SUPPORTING -> Color(0xFF94A3B8)
 }
+
+private val CUSTOM_GROUP_PALETTE: List<Pair<String, Color>> = listOf(
+    "#8B5CF6" to Color(0xFF8B5CF6), // Violeta
+    "#06B6D4" to Color(0xFF06B6D4), // Ciano
+    "#10B981" to Color(0xFF10B981), // Esmeralda
+    "#F59E0B" to Color(0xFFF59E0B), // Âmbar
+    "#EC4899" to Color(0xFFEC4899), // Rosa
+    "#F97316" to Color(0xFFF97316), // Laranja
+    "#3B82F6" to Color(0xFF3B82F6), // Azul
+    "#E11D48" to Color(0xFFE11D48)  // Carmesim
+)
+
+private fun parseGroupHexColor(hex: String?): Color? {
+    if (hex.isNullOrBlank()) return null
+    val cleaned = hex.trim().removePrefix("#")
+    val parsed = cleaned.toLongOrNull(16) ?: return null
+    return when (cleaned.length) {
+        6 -> Color(0xFF000000L or parsed)
+        8 -> Color(parsed)
+        else -> null
+    }
+}
+
+fun BookCharacterEntity.displayRoleLabel(): String =
+    customGroup?.takeIf { it.isNotBlank() } ?: role.label
+
+fun BookCharacterEntity.displayAccentColor(): Color =
+    parseGroupHexColor(customColorHex) ?: role.accentColor()
 
 fun RelationType.lineColor(): Color = when (this) {
     RelationType.FAMILY -> Color(0xFFF59E0B)
@@ -214,6 +247,17 @@ fun CharacterMapScreen(
         allBooks.filter { it.id != bookId && (charCountsByBook[it.id] ?: 0) > 0 }
     }
     val charactersById = remember(characters) { characters.associateBy { it.id } }
+    val bookCustomGroups = remember(characters) {
+        val seen = LinkedHashMap<String, Pair<String, String>>()
+        characters.forEach { ch ->
+            val group = ch.customGroup?.trim()?.takeIf { it.isNotEmpty() } ?: return@forEach
+            val key = group.lowercase()
+            if (key !in seen) {
+                seen[key] = group to (ch.customColorHex ?: CUSTOM_GROUP_PALETTE.first().first)
+            }
+        }
+        seen.values.toList()
+    }
     val selectedCharacter = selectedCharacterId?.let { charactersById[it] }
 
     Scaffold(
@@ -598,7 +642,7 @@ fun CharacterMapScreen(
                     characters.forEach { character ->
                         val pos = screenPos(character)
                         val isSelected = selectedCharacterId == character.id
-                        val roleColor = character.role.accentColor()
+                        val roleColor = character.displayAccentColor()
                         val nodeHalfW = with(density) { 62.dp.toPx() }
                         val nodeHalfH = with(density) { 24.dp.toPx() }
 
@@ -735,7 +779,7 @@ fun CharacterMapScreen(
                                                 modifier = Modifier
                                                     .size(10.dp)
                                                     .clip(CircleShape)
-                                                    .background(selectedCharacter.role.accentColor())
+                                                    .background(selectedCharacter.displayAccentColor())
                                             )
                                             Text(
                                                 text = selectedCharacter.name,
@@ -744,12 +788,12 @@ fun CharacterMapScreen(
                                             )
                                             Surface(
                                                 shape = RoundedCornerShape(50),
-                                                color = selectedCharacter.role.accentColor().copy(alpha = 0.18f)
+                                                color = selectedCharacter.displayAccentColor().copy(alpha = 0.18f)
                                             ) {
                                                 Text(
-                                                    text = selectedCharacter.role.label,
+                                                    text = selectedCharacter.displayRoleLabel(),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = selectedCharacter.role.accentColor(),
+                                                    color = selectedCharacter.displayAccentColor(),
                                                     fontWeight = FontWeight.SemiBold,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                 )
@@ -866,7 +910,8 @@ fun CharacterMapScreen(
                     else characters.filter {
                         it.name.contains(searchQuery, ignoreCase = true) ||
                             (it.alias?.contains(searchQuery, ignoreCase = true) == true) ||
-                            it.description.contains(searchQuery, ignoreCase = true)
+                            it.description.contains(searchQuery, ignoreCase = true) ||
+                            it.displayRoleLabel().contains(searchQuery, ignoreCase = true)
                     }
                 }
 
@@ -906,7 +951,7 @@ fun CharacterMapScreen(
                         val charRelations = relations.filter {
                             it.fromCharacterId == character.id || it.toCharacterId == character.id
                         }
-                        val roleColor = character.role.accentColor()
+                        val roleColor = character.displayAccentColor()
 
                         EditorialCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
@@ -950,7 +995,7 @@ fun CharacterMapScreen(
                                             color = roleColor.copy(alpha = 0.16f)
                                         ) {
                                             Text(
-                                                text = character.role.label,
+                                                text = character.displayRoleLabel(),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = roleColor,
                                                 fontWeight = FontWeight.SemiBold,
@@ -1025,11 +1070,22 @@ fun CharacterMapScreen(
             initialAlias = "",
             initialDescription = "",
             initialRole = CharacterRole.SUPPORTING,
+            initialCustomGroup = null,
+            initialCustomColorHex = null,
+            bookCustomGroups = bookCustomGroups,
             onDismiss = { showAddCharacterDialog = false },
-            onSave = { name, alias, desc, role ->
+            onSave = { name, alias, desc, role, customGroup, customColorHex ->
                 showAddCharacterDialog = false
                 scope.launch {
-                    val newId = repository.addCharacter(bookId, name, alias, desc, role)
+                    val newId = repository.addCharacter(
+                        bookId = bookId,
+                        name = name,
+                        alias = alias,
+                        description = desc,
+                        role = role,
+                        customGroup = customGroup,
+                        customColorHex = customColorHex
+                    )
                     selectedCharacterId = newId
                 }
             }
@@ -1045,8 +1101,11 @@ fun CharacterMapScreen(
             initialAlias = charToEdit.alias.orEmpty(),
             initialDescription = charToEdit.description,
             initialRole = charToEdit.role,
+            initialCustomGroup = charToEdit.customGroup,
+            initialCustomColorHex = charToEdit.customColorHex,
+            bookCustomGroups = bookCustomGroups,
             onDismiss = { editingCharacter = null },
-            onSave = { name, alias, desc, role ->
+            onSave = { name, alias, desc, role, customGroup, customColorHex ->
                 editingCharacter = null
                 scope.launch {
                     repository.updateCharacter(
@@ -1054,7 +1113,9 @@ fun CharacterMapScreen(
                             name = name,
                             alias = alias,
                             description = desc,
-                            role = role
+                            role = role,
+                            customGroup = customGroup,
+                            customColorHex = customColorHex
                         )
                     )
                 }
@@ -1074,6 +1135,7 @@ fun CharacterMapScreen(
                     onClick = {
                         deletingCharacter = null
                         if (selectedCharacterId == charToDelete.id) selectedCharacterId = null
+                        liveDragPositions.remove(charToDelete.id)
                         scope.launch {
                             repository.deleteCharacter(bookId, charToDelete.id)
                             snackbarHostState.showSnackbar("Personagem excluído")
@@ -1166,6 +1228,7 @@ fun CharacterMapScreen(
                         targetBookId = bookId
                     )
                     liveDragPositions.clear()
+                    didAutoFit = false
                     snackbarHostState.showSnackbar(
                         "Importado de \"${sourceBook.title}\": $addedChars personagens e $addedRels relações."
                     )
@@ -1183,14 +1246,40 @@ private fun CharacterEditorDialog(
     initialAlias: String,
     initialDescription: String,
     initialRole: CharacterRole,
+    initialCustomGroup: String?,
+    initialCustomColorHex: String?,
+    bookCustomGroups: List<Pair<String, String>>,
     onDismiss: () -> Unit,
-    onSave: (name: String, alias: String?, description: String, role: CharacterRole) -> Unit
+    onSave: (
+        name: String,
+        alias: String?,
+        description: String,
+        role: CharacterRole,
+        customGroup: String?,
+        customColorHex: String?
+    ) -> Unit
 ) {
     val ext = EstanteThemeColors.extended
     var name by remember { mutableStateOf(initialName) }
     var alias by remember { mutableStateOf(initialAlias) }
     var description by remember { mutableStateOf(initialDescription) }
     var role by remember { mutableStateOf(initialRole) }
+    var selectedCustomGroup by remember { mutableStateOf(initialCustomGroup?.takeIf { it.isNotBlank() }) }
+    var selectedCustomColorHex by remember { mutableStateOf(initialCustomColorHex) }
+
+    var showNewGroupCreator by remember { mutableStateOf(false) }
+    var newGroupName by remember { mutableStateOf("") }
+    var newGroupColorHex by remember { mutableStateOf(CUSTOM_GROUP_PALETTE.first().first) }
+
+    // Combine existing book custom groups with any newly created group in this dialog session
+    val availableCustomGroups = remember(bookCustomGroups, selectedCustomGroup, selectedCustomColorHex) {
+        val list = bookCustomGroups.toMutableList()
+        val cur = selectedCustomGroup?.trim()
+        if (!cur.isNullOrEmpty() && list.none { it.first.equals(cur, ignoreCase = true) }) {
+            list.add(cur to (selectedCustomColorHex ?: CUSTOM_GROUP_PALETTE.first().first))
+        }
+        list
+    }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = ext.softSurface,
@@ -1245,19 +1334,23 @@ private fun CharacterEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("Grupo / papel", style = MaterialTheme.typography.labelMedium, color = ext.mutedText)
+                Text("Grupo / papel padrão", style = MaterialTheme.typography.labelMedium, color = ext.mutedText)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     CharacterRole.entries.forEach { option ->
-                        val selected = role == option
+                        val selected = selectedCustomGroup == null && role == option
                         val color = option.accentColor()
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = if (selected) color.copy(alpha = 0.25f) else ext.softSurface,
                             border = BorderStroke(1.dp, if (selected) color else ext.cardBorder),
-                            modifier = Modifier.clickable { role = option }
+                            modifier = Modifier.clickable {
+                                role = option
+                                selectedCustomGroup = null
+                                selectedCustomColorHex = null
+                            }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1276,6 +1369,143 @@ private fun CharacterEditorDialog(
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                            }
+                        }
+                    }
+                }
+
+                Text("Grupos personalizados deste livro", style = MaterialTheme.typography.labelMedium, color = ext.mutedText)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    availableCustomGroups.forEach { (groupName, hex) ->
+                        val selected = selectedCustomGroup.equals(groupName, ignoreCase = true)
+                        val color = parseGroupHexColor(hex) ?: CUSTOM_GROUP_PALETTE.first().second
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) color.copy(alpha = 0.25f) else ext.softSurface,
+                            border = BorderStroke(1.dp, if (selected) color else ext.cardBorder),
+                            modifier = Modifier.clickable {
+                                selectedCustomGroup = groupName
+                                selectedCustomColorHex = hex
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                )
+                                Text(
+                                    text = groupName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (showNewGroupCreator) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else ext.softSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                        modifier = Modifier.clickable { showNewGroupCreator = !showNewGroupCreator }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Novo grupo",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+
+                if (showNewGroupCreator) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = ext.softSurface,
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = newGroupName,
+                                onValueChange = { newGroupName = it },
+                                label = { Text("Nome do grupo para este livro") },
+                                placeholder = { Text("Ex.: Escola de Mileto, Casa Stark") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CUSTOM_GROUP_PALETTE.forEach { (hex, swatchColor) ->
+                                    val isChosen = newGroupColorHex == hex
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (isChosen) 26.dp else 22.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor)
+                                            .border(
+                                                width = if (isChosen) 2.5.dp else 1.dp,
+                                                color = if (isChosen) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                                shape = CircleShape
+                                            )
+                                            .clickable { newGroupColorHex = hex }
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        showNewGroupCreator = false
+                                        newGroupName = ""
+                                    }
+                                ) {
+                                    Text("Cancelar")
+                                }
+                                Button(
+                                    enabled = newGroupName.isNotBlank(),
+                                    onClick = {
+                                        selectedCustomGroup = newGroupName.trim()
+                                        selectedCustomColorHex = newGroupColorHex
+                                        newGroupName = ""
+                                        showNewGroupCreator = false
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Aplicar grupo")
+                                }
                             }
                         }
                     }
@@ -1308,7 +1538,16 @@ private fun CharacterEditorDialog(
                     }
                     Button(
                         enabled = name.isNotBlank(),
-                        onClick = { onSave(name.trim(), alias.trim().takeIf { it.isNotEmpty() }, description.trim(), role) },
+                        onClick = {
+                            onSave(
+                                name.trim(),
+                                alias.trim().takeIf { it.isNotEmpty() },
+                                description.trim(),
+                                role,
+                                selectedCustomGroup,
+                                selectedCustomColorHex
+                            )
+                        },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)

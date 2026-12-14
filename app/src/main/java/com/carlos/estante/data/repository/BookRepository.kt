@@ -728,7 +728,9 @@ class BookRepository(
         name: String,
         alias: String?,
         description: String,
-        role: CharacterRole
+        role: CharacterRole,
+        customGroup: String? = null,
+        customColorHex: String? = null
     ): Long {
         val existing = characterDao.getCharactersForBookOnce(bookId)
         val (spawnX, spawnY) = CharacterGraphPhysics.computeNonOverlappingSpawn(existing)
@@ -740,6 +742,8 @@ class BookRepository(
                 alias = alias?.trim()?.takeIf { it.isNotEmpty() },
                 description = description.trim(),
                 role = role,
+                customGroup = customGroup?.trim()?.takeIf { it.isNotEmpty() },
+                customColorHex = customColorHex?.trim()?.takeIf { it.isNotEmpty() },
                 posX = spawnX,
                 posY = spawnY,
                 createdAt = now,
@@ -756,6 +760,8 @@ class BookRepository(
                 name = character.name.trim(),
                 alias = character.alias?.trim()?.takeIf { it.isNotEmpty() },
                 description = character.description.trim(),
+                customGroup = character.customGroup?.trim()?.takeIf { it.isNotEmpty() },
+                customColorHex = character.customColorHex?.trim()?.takeIf { it.isNotEmpty() },
                 updatedAt = System.currentTimeMillis()
             )
         )
@@ -917,6 +923,8 @@ class BookRepository(
                     alias = it.alias,
                     description = it.description,
                     role = it.role,
+                    customGroup = it.customGroup,
+                    customColorHex = it.customColorHex,
                     posX = it.posX,
                     posY = it.posY,
                     createdAt = it.createdAt,
@@ -991,6 +999,8 @@ class BookRepository(
                     alias = ch.alias,
                     description = ch.description,
                     role = ch.role,
+                    customGroup = ch.customGroup,
+                    customColorHex = ch.customColorHex,
                     posX = ch.posX,
                     posY = ch.posY,
                     createdAt = ch.createdAt,
@@ -1037,6 +1047,8 @@ class BookRepository(
                         alias = ch.alias,
                         description = ch.description,
                         role = ch.role,
+                        customGroup = ch.customGroup,
+                        customColorHex = ch.customColorHex,
                         posX = ch.posX,
                         posY = ch.posY,
                         createdAt = ch.createdAt,

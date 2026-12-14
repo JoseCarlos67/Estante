@@ -30,9 +30,14 @@ enum class HistoryEntryType(val label: String) {
 @Serializable
 enum class CharacterRole(val label: String) {
     PROTAGONIST("Protagonista"),
+    ANTAGONIST("Antagonista"),
     ALLY("Aliado"),
     FAMILY("Família"),
-    ANTAGONIST("Antagonista"),
+    MENTOR("Mentor"),
+    ROMANCE("Romance"),
+    RIVAL("Rival"),
+    HISTORICAL("Histórico / Filósofo"),
+    FACTION("Facção / Grupo"),
     SUPPORTING("Secundário")
 }
 

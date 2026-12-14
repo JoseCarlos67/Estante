@@ -27,6 +27,8 @@ data class BookCharacterEntity(
     val alias: String? = null,
     val description: String = "",
     val role: CharacterRole = CharacterRole.SUPPORTING,
+    val customGroup: String? = null,
+    val customColorHex: String? = null,
     val posX: Float = 0f,
     val posY: Float = 0f,
     val createdAt: Long = System.currentTimeMillis(),

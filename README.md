@@ -29,7 +29,7 @@ Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack 
 - **Histórico e Notas separados**: abas independentes para **`Histórico`** (linha do tempo de progresso e marcos) e **`Notas`** (citações e reflexões com página de referência opcional), permitindo anotar tanto de forma avulsa quanto no momento de registrar um progresso.
 - **Meias estrelas (0,5 a 5,0) e Releituras**: avalie com precisão de meia estrela e inicie **releituras** preservando todo o histórico anterior.
 - **Favoritos, Posse, Tags e Empréstimos**: marque livros favoritos (❤️), indique se possui na estante (*Tenho na estante*), organize com **tags personalizadas** e controle **empréstimos** com nome, data e registro rápido de devolução.
-- **Mapa de Personagens e Relações**: grafo interativo (arrastar nós, pan & zoom e auto-organização) + modo lista com busca para registrar personagens (nome, apelido, papel/cor e descrição), conectar relações direcionadas ou mútuas, **importar mapas entre livros de uma mesma saga** e sincronizar tudo no backup.
+- **Mapa de Personagens e Relações**: grafo interativo com física de repulsão em tempo real, auto-organização, enquadramento automático, pan & zoom + modo lista com busca; suporta **10 grupos/papéis padrão**, **grupos personalizados com cor própria por livro**, relações direcionadas ou mútuas, **importação entre livros de uma mesma saga**, **importação/exportação em JSON** e sincronização completa no backup.
 
 ### Compartilhamento para Redes Sociais e Retrospectiva Anual
 - **Gerador de Posts / Templates**: crie imagens em alta resolução no formato **Story (1080×1920)** ou **Miniatura (1080×540)** com prévia ao vivo, fundo com capa desfocada / cor sólida / **PNG transparente**, avaliação com meias estrelas, progresso e card de nota/citação.
@@ -48,7 +48,7 @@ Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack 
 ## Tecnologias Utilizadas
 
 - **Linguagem & UI**: Kotlin 2.0, Jetpack Compose, Material 3, Navigation Compose
-- **Persistência local**: Room (SQLite com migrações `v1 → v2 → v3`), DataStore Preferences
+- **Persistência local**: Room (SQLite com migrações `v1 → v2 → v3 → v4 → v5`), DataStore Preferences
 - **Câmera & Código de barras**: CameraX + Google ML Kit Barcode Scanning
 - **Rede & Imagens**: OkHttp (pool HTTP compartilhado), Kotlinx Serialization, Coil (cache offline persistente)
 - **Nuvem**: Google Play Services Auth (`AuthorizationClient`) + Google Drive REST API v3
@@ -89,11 +89,12 @@ app/src/main/java/com/carlos/estante/
 ├── data/
 │   ├── backup/        # BackupManager (JSON + merge), SkoobCsvImporter (CSV import/export),
 │   │                  # GoogleDriveBackupClient e AutoDriveBackupCoordinator
-│   ├── local/         # Entidades Room, BookDao, EstanteDatabase (v3) e UserPreferencesRepository
+│   ├── local/         # Entidades Room, BookDao, CharacterDao, EstanteDatabase (v5) e UserPreferencesRepository
 │   ├── remote/        # BookLookupService (BrasilAPI, Open Library, Google Books)
 │   └── repository/    # BookRepository
 ├── domain/            # StatusTransitionHelper e StatsCalculator
 └── ui/
+    ├── characters/    # CharacterMapScreen (grafo interativo, grupos personalizados) e CharacterGraphPhysics
     ├── components/    # BookCover, EditorialCard, StarRatingBar (meias estrelas), badges e formatadores
     ├── detail/        # BookDetailScreen (progresso, notas, tags, empréstimos e releituras)
     ├── library/       # LibraryScreen (Lista, Grade, ordenação, filtros) e Bookshelf3D

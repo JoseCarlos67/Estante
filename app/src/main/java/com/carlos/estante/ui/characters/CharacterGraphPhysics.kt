@@ -41,9 +41,14 @@ object CharacterGraphPhysics {
                 when (it.role) {
                     CharacterRole.PROTAGONIST -> 0
                     CharacterRole.FAMILY -> 1
-                    CharacterRole.ALLY -> 2
-                    CharacterRole.ANTAGONIST -> 3
-                    CharacterRole.SUPPORTING -> 4
+                    CharacterRole.ROMANCE -> 2
+                    CharacterRole.MENTOR -> 3
+                    CharacterRole.ALLY -> 4
+                    CharacterRole.RIVAL -> 5
+                    CharacterRole.ANTAGONIST -> 6
+                    CharacterRole.HISTORICAL -> 7
+                    CharacterRole.FACTION -> 8
+                    CharacterRole.SUPPORTING -> 9
                 }
             }.thenBy { it.name.lowercase() }
         )
