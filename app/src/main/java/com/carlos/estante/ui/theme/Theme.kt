@@ -43,22 +43,22 @@ data class PalettePreviewColors(
 
 fun AppColorPalette.previewColors(isDark: Boolean): PalettePreviewColors = when (this) {
     AppColorPalette.INDIGO_INK -> if (isDark) {
-        PalettePreviewColors(Color(0xFF8BB4F8), Color(0xFF5EE0DC), Color(0xFF0B0D12))
+        PalettePreviewColors(Color(0xFF84B4FF), Color(0xFF52E8DC), Color(0xFF141924))
     } else {
         PalettePreviewColors(Color(0xFF1F4382), Color(0xFF1B7573), Color(0xFFEAEFF7))
     }
     AppColorPalette.EMERALD_OBSIDIAN -> if (isDark) {
-        PalettePreviewColors(Color(0xFF5CE3C8), Color(0xFFF2B563), Color(0xFF090D0D))
+        PalettePreviewColors(Color(0xFF5CE8CC), Color(0xFFF7BE6D), Color(0xFF121B1B))
     } else {
         PalettePreviewColors(Color(0xFF0A6B5C), Color(0xFFC47626), Color(0xFFE9F0EE))
     }
     AppColorPalette.AMETHYST_SLATE -> if (isDark) {
-        PalettePreviewColors(Color(0xFFB9A3FF), Color(0xFF6CE0DB), Color(0xFF0B0A10))
+        PalettePreviewColors(Color(0xFFC1ADFF), Color(0xFF6AE8E0), Color(0xFF161422))
     } else {
         PalettePreviewColors(Color(0xFF523999), Color(0xFF1E7A78), Color(0xFFECEAF5))
     }
     AppColorPalette.CARBON_AMBER -> if (isDark) {
-        PalettePreviewColors(Color(0xFFFFB457), Color(0xFF66D6DC), Color(0xFF0A0A0C))
+        PalettePreviewColors(Color(0xFFFFBA63), Color(0xFF66E0E6), Color(0xFF17171B))
     } else {
         PalettePreviewColors(Color(0xFFB85412), Color(0xFF14727D), Color(0xFFEDEAE4))
     }
@@ -92,23 +92,23 @@ private val IndigoInkBundle = PaletteBundle(
         outline = Color(0xFFB8C6DC)
     ),
     darkScheme = darkColorScheme(
-        primary = Color(0xFF8BB4F8),
-        onPrimary = Color(0xFF081A36),
-        primaryContainer = Color(0xFF1F3B6E),
-        onPrimaryContainer = Color(0xFFE3EDFF),
-        secondary = Color(0xFF5EE0DC),
-        onSecondary = Color(0xFF062625),
-        secondaryContainer = Color(0xFF154442),
-        onSecondaryContainer = Color(0xFFA6F5F2),
-        tertiary = Color(0xFFF0BC68),
+        primary = Color(0xFF84B4FF),
+        onPrimary = Color(0xFF071936),
+        primaryContainer = Color(0xFF24457F),
+        onPrimaryContainer = Color(0xFFE8F1FF),
+        secondary = Color(0xFF52E8DC),
+        onSecondary = Color(0xFF052625),
+        secondaryContainer = Color(0xFF18504E),
+        onSecondaryContainer = Color(0xFFB8FAF5),
+        tertiary = Color(0xFFF5C46E),
         onTertiary = Color(0xFF2B1A04),
-        background = Color(0xFF0B0D12),
-        onBackground = Color(0xFFF6F8FC),
-        surface = Color(0xFF0B0D12),
-        onSurface = Color(0xFFF6F8FC),
-        surfaceVariant = Color(0xFF242C3D),
-        onSurfaceVariant = Color(0xFFB8C3D6),
-        outline = Color(0xFF3E4B66)
+        background = Color(0xFF141924),
+        onBackground = Color(0xFFF8FAFF),
+        surface = Color(0xFF141924),
+        onSurface = Color(0xFFF8FAFF),
+        surfaceVariant = Color(0xFF2C364B),
+        onSurfaceVariant = Color(0xFFC4D0E5),
+        outline = Color(0xFF4E5F7E)
     ),
     lightExtended = EstanteExtendedColors(
         cardBackground = Color(0xFFFFFFFF),
@@ -126,19 +126,19 @@ private val IndigoInkBundle = PaletteBundle(
         onAbandonedBadgeContainer = Color(0xFF8C2626)
     ),
     darkExtended = EstanteExtendedColors(
-        cardBackground = Color(0xFF181E2B),
-        cardBorder = Color(0xFF39455E),
-        softSurface = Color(0xFF242C3D),
-        mutedText = Color(0xFFB8C3D6),
-        tealAccent = Color(0xFF5EE0DC),
-        tealContainer = Color(0xFF144240),
-        onTealContainer = Color(0xFFA6F5F2),
-        readingBadgeContainer = Color(0xFF213C6E),
-        onReadingBadgeContainer = Color(0xFFC4DBFF),
-        neutralBadgeContainer = Color(0xFF293245),
-        onNeutralBadgeContainer = Color(0xFFD4DDEC),
-        abandonedBadgeContainer = Color(0xFF4F2124),
-        onAbandonedBadgeContainer = Color(0xFFFFB0B4)
+        cardBackground = Color(0xFF202838),
+        cardBorder = Color(0xFF4E5F7E),
+        softSurface = Color(0xFF2C364B),
+        mutedText = Color(0xFFC4D0E5),
+        tealAccent = Color(0xFF52E8DC),
+        tealContainer = Color(0xFF18504E),
+        onTealContainer = Color(0xFFB8FAF5),
+        readingBadgeContainer = Color(0xFF274882),
+        onReadingBadgeContainer = Color(0xFFD6E6FF),
+        neutralBadgeContainer = Color(0xFF323E56),
+        onNeutralBadgeContainer = Color(0xFFE2E9F5),
+        abandonedBadgeContainer = Color(0xFF5E262B),
+        onAbandonedBadgeContainer = Color(0xFFFFC2C6)
     )
 )
 
@@ -163,23 +163,23 @@ private val EmeraldObsidianBundle = PaletteBundle(
         outline = Color(0xFFB4C9C5)
     ),
     darkScheme = darkColorScheme(
-        primary = Color(0xFF5CE3C8),
+        primary = Color(0xFF5CE8CC),
         onPrimary = Color(0xFF042922),
-        primaryContainer = Color(0xFF114D42),
-        onPrimaryContainer = Color(0xFFD0FAF1),
-        secondary = Color(0xFFF2B563),
+        primaryContainer = Color(0xFF155C4F),
+        onPrimaryContainer = Color(0xFFD9FCF4),
+        secondary = Color(0xFFF7BE6D),
         onSecondary = Color(0xFF2E1A03),
-        secondaryContainer = Color(0xFF523510),
-        onSecondaryContainer = Color(0xFFFFE6C7),
-        tertiary = Color(0xFFA0C5CE),
+        secondaryContainer = Color(0xFF613E13),
+        onSecondaryContainer = Color(0xFFFFECD1),
+        tertiary = Color(0xFFAED0D9),
         onTertiary = Color(0xFF0E2429),
-        background = Color(0xFF090D0D),
-        onBackground = Color(0xFFF2FAF8),
-        surface = Color(0xFF090D0D),
-        onSurface = Color(0xFFF2FAF8),
-        surfaceVariant = Color(0xFF212E2E),
-        onSurfaceVariant = Color(0xFFAECCC8),
-        outline = Color(0xFF364D4B)
+        background = Color(0xFF121B1B),
+        onBackground = Color(0xFFF5FCF9),
+        surface = Color(0xFF121B1B),
+        onSurface = Color(0xFFF5FCF9),
+        surfaceVariant = Color(0xFF283A3A),
+        onSurfaceVariant = Color(0xFFBEDAD6),
+        outline = Color(0xFF466361)
     ),
     lightExtended = EstanteExtendedColors(
         cardBackground = Color(0xFFFFFFFF),
@@ -197,19 +197,19 @@ private val EmeraldObsidianBundle = PaletteBundle(
         onAbandonedBadgeContainer = Color(0xFF8C2626)
     ),
     darkExtended = EstanteExtendedColors(
-        cardBackground = Color(0xFF162020),
-        cardBorder = Color(0xFF324746),
-        softSurface = Color(0xFF212E2E),
-        mutedText = Color(0xFFAECCC8),
-        tealAccent = Color(0xFF5CE3C8),
-        tealContainer = Color(0xFF12453C),
-        onTealContainer = Color(0xFFA0F5E4),
-        readingBadgeContainer = Color(0xFF4D310F),
-        onReadingBadgeContainer = Color(0xFFFFD094),
-        neutralBadgeContainer = Color(0xFF243333),
-        onNeutralBadgeContainer = Color(0xFFCDE0DD),
-        abandonedBadgeContainer = Color(0xFF4F2124),
-        onAbandonedBadgeContainer = Color(0xFFFFB0B4)
+        cardBackground = Color(0xFF1D2B2B),
+        cardBorder = Color(0xFF466361),
+        softSurface = Color(0xFF283A3A),
+        mutedText = Color(0xFFBEDAD6),
+        tealAccent = Color(0xFF5CE8CC),
+        tealContainer = Color(0xFF165247),
+        onTealContainer = Color(0xFFB3FAF0),
+        readingBadgeContainer = Color(0xFF5C3B12),
+        onReadingBadgeContainer = Color(0xFFFFDBA8),
+        neutralBadgeContainer = Color(0xFF2D4141),
+        onNeutralBadgeContainer = Color(0xFFDCEDE9),
+        abandonedBadgeContainer = Color(0xFF5E262B),
+        onAbandonedBadgeContainer = Color(0xFFFFC2C6)
     )
 )
 
@@ -234,23 +234,23 @@ private val AmethystSlateBundle = PaletteBundle(
         outline = Color(0xFFC2BCDB)
     ),
     darkScheme = darkColorScheme(
-        primary = Color(0xFFB9A3FF),
+        primary = Color(0xFFC1ADFF),
         onPrimary = Color(0xFF1B0E47),
-        primaryContainer = Color(0xFF3A2875),
-        onPrimaryContainer = Color(0xFFECE5FF),
-        secondary = Color(0xFF6CE0DB),
+        primaryContainer = Color(0xFF443087),
+        onPrimaryContainer = Color(0xFFF1EBFF),
+        secondary = Color(0xFF6AE8E0),
         onSecondary = Color(0xFF062927),
-        secondaryContainer = Color(0xFF154745),
-        onSecondaryContainer = Color(0xFFA8F5F1),
-        tertiary = Color(0xFFE0ACE0),
+        secondaryContainer = Color(0xFF195452),
+        onSecondaryContainer = Color(0xFFB8FAF5),
+        tertiary = Color(0xFFE8B5E8),
         onTertiary = Color(0xFF301330),
-        background = Color(0xFF0B0A10),
-        onBackground = Color(0xFFF6F3FC),
-        surface = Color(0xFF0B0A10),
-        onSurface = Color(0xFFF6F3FC),
-        surfaceVariant = Color(0xFF28243A),
-        onSurfaceVariant = Color(0xFFBEB7D6),
-        outline = Color(0xFF464063)
+        background = Color(0xFF161422),
+        onBackground = Color(0xFFF8F5FF),
+        surface = Color(0xFF161422),
+        onSurface = Color(0xFFF8F5FF),
+        surfaceVariant = Color(0xFF302C49),
+        onSurfaceVariant = Color(0xFFCCC6E5),
+        outline = Color(0xFF554F78)
     ),
     lightExtended = EstanteExtendedColors(
         cardBackground = Color(0xFFFFFFFF),
@@ -268,19 +268,19 @@ private val AmethystSlateBundle = PaletteBundle(
         onAbandonedBadgeContainer = Color(0xFF8C2626)
     ),
     darkExtended = EstanteExtendedColors(
-        cardBackground = Color(0xFF1B1829),
-        cardBorder = Color(0xFF423C5C),
-        softSurface = Color(0xFF28243A),
-        mutedText = Color(0xFFBEB7D6),
-        tealAccent = Color(0xFF6CE0DB),
-        tealContainer = Color(0xFF154745),
-        onTealContainer = Color(0xFFA8F5F1),
-        readingBadgeContainer = Color(0xFF36256B),
-        onReadingBadgeContainer = Color(0xFFD8CAFF),
-        neutralBadgeContainer = Color(0xFF2B273D),
-        onNeutralBadgeContainer = Color(0xFFD8D3EC),
-        abandonedBadgeContainer = Color(0xFF4F2124),
-        onAbandonedBadgeContainer = Color(0xFFFFB0B4)
+        cardBackground = Color(0xFF232036),
+        cardBorder = Color(0xFF554F78),
+        softSurface = Color(0xFF302C49),
+        mutedText = Color(0xFFCCC6E5),
+        tealAccent = Color(0xFF6AE8E0),
+        tealContainer = Color(0xFF195452),
+        onTealContainer = Color(0xFFB8FAF5),
+        readingBadgeContainer = Color(0xFF412D80),
+        onReadingBadgeContainer = Color(0xFFE4DAFF),
+        neutralBadgeContainer = Color(0xFF363150),
+        onNeutralBadgeContainer = Color(0xFFE5E1F5),
+        abandonedBadgeContainer = Color(0xFF5E262B),
+        onAbandonedBadgeContainer = Color(0xFFFFC2C6)
     )
 )
 
@@ -305,23 +305,23 @@ private val CarbonAmberBundle = PaletteBundle(
         outline = Color(0xFFC7C2B8)
     ),
     darkScheme = darkColorScheme(
-        primary = Color(0xFFFFB457),
+        primary = Color(0xFFFFBA63),
         onPrimary = Color(0xFF291400),
-        primaryContainer = Color(0xFF593108),
-        onPrimaryContainer = Color(0xFFFFE8CC),
-        secondary = Color(0xFF66D6DC),
+        primaryContainer = Color(0xFF693B0C),
+        onPrimaryContainer = Color(0xFFFFEDD6),
+        secondary = Color(0xFF66E0E6),
         onSecondary = Color(0xFF052729),
-        secondaryContainer = Color(0xFF144548),
-        onSecondaryContainer = Color(0xFFA8F2F6),
-        tertiary = Color(0xFFC4BFB8),
+        secondaryContainer = Color(0xFF185256),
+        onSecondaryContainer = Color(0xFFB8F7FA),
+        tertiary = Color(0xFFD1CCC4),
         onTertiary = Color(0xFF211F1D),
-        background = Color(0xFF0A0A0C),
-        onBackground = Color(0xFFF7F5F0),
-        surface = Color(0xFF0A0A0C),
-        onSurface = Color(0xFFF7F5F0),
-        surfaceVariant = Color(0xFF26262D),
-        onSurfaceVariant = Color(0xFFC0BCB4),
-        outline = Color(0xFF42424C)
+        background = Color(0xFF17171B),
+        onBackground = Color(0xFFFAF8F5),
+        surface = Color(0xFF17171B),
+        onSurface = Color(0xFFFAF8F5),
+        surfaceVariant = Color(0xFF31313B),
+        onSurfaceVariant = Color(0xFFCFCBC2),
+        outline = Color(0xFF545463)
     ),
     lightExtended = EstanteExtendedColors(
         cardBackground = Color(0xFFFFFFFF),
@@ -339,19 +339,19 @@ private val CarbonAmberBundle = PaletteBundle(
         onAbandonedBadgeContainer = Color(0xFF8C2626)
     ),
     darkExtended = EstanteExtendedColors(
-        cardBackground = Color(0xFF19191E),
-        cardBorder = Color(0xFF3E3E47),
-        softSurface = Color(0xFF26262D),
-        mutedText = Color(0xFFC0BCB4),
-        tealAccent = Color(0xFF66D6DC),
-        tealContainer = Color(0xFF144548),
-        onTealContainer = Color(0xFFA8F2F6),
-        readingBadgeContainer = Color(0xFF522E09),
-        onReadingBadgeContainer = Color(0xFFFFD094),
-        neutralBadgeContainer = Color(0xFF2A2A32),
-        onNeutralBadgeContainer = Color(0xFFDAD7D0),
-        abandonedBadgeContainer = Color(0xFF4F2124),
-        onAbandonedBadgeContainer = Color(0xFFFFB0B4)
+        cardBackground = Color(0xFF24242B),
+        cardBorder = Color(0xFF545463),
+        softSurface = Color(0xFF31313B),
+        mutedText = Color(0xFFCFCBC2),
+        tealAccent = Color(0xFF66E0E6),
+        tealContainer = Color(0xFF185256),
+        onTealContainer = Color(0xFFB8F7FA),
+        readingBadgeContainer = Color(0xFF61360C),
+        onReadingBadgeContainer = Color(0xFFFFDBA8),
+        neutralBadgeContainer = Color(0xFF363640),
+        onNeutralBadgeContainer = Color(0xFFE6E3DC),
+        abandonedBadgeContainer = Color(0xFF5E262B),
+        onAbandonedBadgeContainer = Color(0xFFFFC2C6)
     )
 )
 

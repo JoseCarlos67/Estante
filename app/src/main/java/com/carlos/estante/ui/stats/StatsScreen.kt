@@ -1,14 +1,7 @@
 package com.carlos.estante.ui.stats
 
-import android.accounts.Account
-import android.app.Activity
-import android.util.Log
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -33,29 +26,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,7 +48,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,44 +60,29 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.carlos.estante.data.backup.GoogleDriveBackupClient
-import com.carlos.estante.data.local.AppColorPalette
 import com.carlos.estante.data.local.AppThemeMode
 import com.carlos.estante.data.local.UserPreferencesRepository
 import com.carlos.estante.data.local.model.BookFormat
 import com.carlos.estante.data.local.model.ReadingStatus
-import com.carlos.estante.data.remote.BookLookupService
 import com.carlos.estante.data.repository.BookRepository
 import com.carlos.estante.domain.StatsCalculator
 import com.carlos.estante.ui.components.EditorialCard
 import com.carlos.estante.ui.components.formatDurationMinutes
-import com.carlos.estante.ui.components.formatEpochMillis
 import com.carlos.estante.ui.components.formatEpochMillisDateOnly
 import com.carlos.estante.ui.components.icon
 import com.carlos.estante.ui.share.WrappedImageRenderer
 import com.carlos.estante.ui.theme.EstanteThemeColors
-import com.carlos.estante.ui.theme.previewColors
-import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.common.api.Scope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 private val MONTH_LABELS = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
 
-private enum class PendingDriveAction { UPLOAD, RESTORE, ENABLE_AUTO }
-
 @Composable
 fun StatsScreen(
     repository: BookRepository,
-    lookupService: BookLookupService,
-    driveBackupClient: GoogleDriveBackupClient,
     themeMode: AppThemeMode,
-    colorPalette: AppColorPalette,
     onSelectTheme: (AppThemeMode) -> Unit,
-    onSelectPalette: (AppColorPalette) -> Unit,
+    onOpenSettings: () -> Unit,
     onBookClick: (Long) -> Unit
 ) {
     val books by repository.observeAllBooks().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -121,9 +90,6 @@ fun StatsScreen(
     val annualGoal by repository.annualReadingGoal.collectAsStateWithLifecycle(
         initialValue = UserPreferencesRepository.DEFAULT_ANNUAL_GOAL
     )
-    val lastDriveBackupAt by repository.lastDriveBackupAt.collectAsStateWithLifecycle(initialValue = null)
-    val autoDriveBackupEnabled by repository.autoDriveBackupEnabled.collectAsStateWithLifecycle(initialValue = false)
-    val driveAccountEmail by repository.driveAccountEmail.collectAsStateWithLifecycle(initialValue = null)
     val currentYear = remember { LocalDate.now().year }
     val stats = remember(books, recentHistory, currentYear) {
         StatsCalculator.calculate(books, currentYear, recentHistory)
@@ -134,277 +100,8 @@ fun StatsScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showGoalDialog by remember { mutableStateOf(false) }
-    var showRestoreDriveConfirm by remember { mutableStateOf(false) }
-    var isDriveBusy by remember { mutableStateOf(false) }
     var isSharingWrapped by remember { mutableStateOf(false) }
-    var pendingDriveAction by rememberSaveable { mutableStateOf<PendingDriveAction?>(null) }
-    var csvImportProgress by remember { mutableStateOf<String?>(null) }
     val ext = EstanteThemeColors.extended
-
-    fun executeDriveAction(action: PendingDriveAction, accessToken: String, knownEmail: String? = null) {
-        scope.launch {
-            isDriveBusy = true
-            val resolvedEmail = knownEmail?.takeIf { it.isNotBlank() }
-                ?: driveAccountEmail?.takeIf { it.isNotBlank() }
-                ?: driveBackupClient.fetchAccountEmail(accessToken)
-            if (!resolvedEmail.isNullOrBlank() && resolvedEmail != driveAccountEmail) {
-                repository.setDriveAccountEmail(resolvedEmail)
-            }
-            when (action) {
-                PendingDriveAction.UPLOAD -> {
-                    val remoteCheck = driveBackupClient.downloadBackupIfExists(accessToken)
-                    remoteCheck.onFailure { err ->
-                        snackbarHostState.showSnackbar("Erro ao consultar o Google Drive: ${err.message}")
-                    }.onSuccess { remote ->
-                        val prepared = repository.mergeWithRemoteAndPrepareUpload(remote.content)
-                        prepared.onSuccess { (mergedJson, totalBooks) ->
-                            driveBackupClient.uploadBackup(accessToken, mergedJson, knownFileId = remote.fileId)
-                                .onSuccess {
-                                    repository.setLastDriveBackupAt(System.currentTimeMillis())
-                                    val msg = if (remote.content != null) {
-                                        "Mesclado com o Drive e salvo ($totalBooks livros)!"
-                                    } else {
-                                        "Backup salvo no Google Drive ($totalBooks livros)!"
-                                    }
-                                    snackbarHostState.showSnackbar(msg)
-                                }
-                                .onFailure { err ->
-                                    snackbarHostState.showSnackbar("Erro no Google Drive: ${err.message}")
-                                }
-                        }.onFailure { err ->
-                            snackbarHostState.showSnackbar("Erro ao preparar backup: ${err.message}")
-                        }
-                    }
-                }
-                PendingDriveAction.ENABLE_AUTO -> {
-                    repository.setAutoDriveBackupEnabled(true)
-                    val remoteCheck = driveBackupClient.downloadBackupIfExists(accessToken)
-                    remoteCheck.onFailure { err ->
-                        snackbarHostState.showSnackbar("Automático ativado, mas o envio inicial falhou: ${err.message}")
-                    }.onSuccess { remote ->
-                        val prepared = repository.mergeWithRemoteAndPrepareUpload(remote.content)
-                        prepared.onSuccess { (mergedJson, totalBooks) ->
-                            driveBackupClient.uploadBackup(accessToken, mergedJson, knownFileId = remote.fileId)
-                                .onSuccess {
-                                    repository.setLastDriveBackupAt(System.currentTimeMillis())
-                                    snackbarHostState.showSnackbar("Backup automático ativado e mesclado ($totalBooks livros)!")
-                                }
-                                .onFailure { err ->
-                                    snackbarHostState.showSnackbar("Automático ativado, mas o envio inicial falhou: ${err.message}")
-                                }
-                        }.onFailure { err ->
-                            snackbarHostState.showSnackbar("Automático ativado, mas erro ao mesclar: ${err.message}")
-                        }
-                    }
-                }
-                PendingDriveAction.RESTORE -> {
-                    driveBackupClient.downloadBackup(accessToken)
-                        .onSuccess { rawJson ->
-                            repository.importBackupJson(rawJson)
-                                .onSuccess { count ->
-                                    snackbarHostState.showSnackbar("Restaurado do Google Drive: $count livros.")
-                                }
-                                .onFailure { err ->
-                                    snackbarHostState.showSnackbar("Arquivo inválido: ${err.message}")
-                                }
-                        }
-                        .onFailure { err ->
-                            snackbarHostState.showSnackbar("Erro ao restaurar: ${err.message}")
-                        }
-                }
-            }
-            isDriveBusy = false
-            pendingDriveAction = null
-        }
-    }
-
-    val driveAuthLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult()
-    ) { activityResult ->
-        val action = pendingDriveAction ?: PendingDriveAction.UPLOAD
-        Log.d(
-            "EstanteDrive",
-            "Auth result: resultCode=${activityResult.resultCode}, hasData=${activityResult.data != null}, action=$action"
-        )
-        if (activityResult.data != null) {
-            runCatching {
-                Identity.getAuthorizationClient(context)
-                    .getAuthorizationResultFromIntent(activityResult.data)
-            }.onSuccess { authResult ->
-                val token = authResult.accessToken
-                val email = authResult.toGoogleSignInAccount()?.email
-                Log.d("EstanteDrive", "Auth success: hasToken=${!token.isNullOrBlank()}, email=$email")
-                if (!token.isNullOrBlank()) {
-                    executeDriveAction(action, token, email)
-                } else {
-                    pendingDriveAction = null
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Google não retornou o token de acesso (tente novamente).")
-                    }
-                }
-            }.onFailure { err ->
-                Log.e("EstanteDrive", "getAuthorizationResultFromIntent failed", err)
-                pendingDriveAction = null
-                scope.launch {
-                    snackbarHostState.showSnackbar("Falha na autorização Google: ${err.message}")
-                }
-            }
-        } else {
-            pendingDriveAction = null
-            scope.launch {
-                val msg = if (activityResult.resultCode == Activity.RESULT_CANCELED) {
-                    "Autorização cancelada ou bloqueada pelo Google (verifique SHA-1 / OAuth no Google Cloud)."
-                } else {
-                    "Retorno inesperado do Google (código ${activityResult.resultCode})."
-                }
-                snackbarHostState.showSnackbar(msg)
-            }
-        }
-    }
-
-    fun startDriveAction(action: PendingDriveAction, forceAccountPicker: Boolean = false) {
-        if (isDriveBusy) return
-        pendingDriveAction = action
-        val builder = AuthorizationRequest.builder()
-            .setRequestedScopes(listOf(Scope(GoogleDriveBackupClient.DRIVE_APPDATA_SCOPE)))
-        val emailToUse = if (forceAccountPicker) null else driveAccountEmail
-        if (!emailToUse.isNullOrBlank()) {
-            builder.setAccount(Account(emailToUse, "com.google"))
-        }
-
-        Identity.getAuthorizationClient(context)
-            .authorize(builder.build())
-            .addOnSuccessListener { result ->
-                if (result.hasResolution()) {
-                    val intentSender = result.pendingIntent?.intentSender
-                    if (intentSender != null) {
-                        driveAuthLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
-                    } else {
-                        pendingDriveAction = null
-                    }
-                } else {
-                    val token = result.accessToken
-                    val email = result.toGoogleSignInAccount()?.email
-                    if (!token.isNullOrBlank()) {
-                        executeDriveAction(action, token, email)
-                    } else {
-                        pendingDriveAction = null
-                    }
-                }
-            }
-            .addOnFailureListener { err ->
-                pendingDriveAction = null
-                scope.launch {
-                    snackbarHostState.showSnackbar(
-                        "Erro ao conectar ao Google Drive. Verifique a credencial OAuth Android no Google Cloud (${err.message})."
-                    )
-                }
-            }
-    }
-
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                runCatching {
-                    val json = repository.exportBackupJson()
-                    withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)?.use { stream ->
-                            stream.write(json.toByteArray(Charsets.UTF_8))
-                        } ?: error("Não foi possível abrir o arquivo para gravação")
-                    }
-                }.onSuccess {
-                    snackbarHostState.showSnackbar("Backup exportado com sucesso!")
-                }.onFailure { err ->
-                    snackbarHostState.showSnackbar("Erro ao exportar: ${err.message}")
-                }
-            }
-        }
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                runCatching {
-                    val rawJson = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                            ?: error("Não foi possível ler o arquivo")
-                    }
-                    repository.importBackupJson(rawJson).getOrThrow()
-                }.onSuccess { count ->
-                    snackbarHostState.showSnackbar("Backup restaurado: $count livros importados.")
-                }.onFailure { err ->
-                    snackbarHostState.showSnackbar("Erro ao importar backup: ${err.message}")
-                }
-            }
-        }
-    }
-
-    val exportCsvLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                runCatching {
-                    val csv = repository.exportCsv()
-                    withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)?.use { stream ->
-                            stream.write(csv.toByteArray(Charsets.UTF_8))
-                        } ?: error("Não foi possível gravar o arquivo CSV")
-                    }
-                }.onSuccess {
-                    snackbarHostState.showSnackbar("Estante exportada em CSV com sucesso!")
-                }.onFailure { err ->
-                    snackbarHostState.showSnackbar("Erro ao exportar CSV: ${err.message}")
-                }
-            }
-        }
-    }
-
-    val importCsvLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                csvImportProgress = "Lendo arquivo CSV..."
-                val importResult = runCatching {
-                    val rawCsv = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                            ?: error("Não foi possível ler o arquivo CSV")
-                    }
-                    repository.importFromCsv(rawCsv).getOrThrow()
-                }
-
-                importResult.onSuccess { summary ->
-                    val parts = buildList {
-                        if (summary.addedCount > 0) add("${summary.addedCount} novos")
-                        if (summary.updatedCount > 0) add("${summary.updatedCount} atualizados")
-                        if (summary.skippedCount > 0) add("${summary.skippedCount} já existentes")
-                    }.joinToString(", ")
-
-                    if (summary.importedBookIds.isNotEmpty()) {
-                        csvImportProgress = "Buscando capas e páginas (0/${summary.importedBookIds.size})..."
-                        runCatching {
-                            repository.enrichImportedBooks(
-                                bookIds = summary.importedBookIds,
-                                lookupService = lookupService
-                            ) { done, total ->
-                                csvImportProgress = "Buscando capas e páginas ($done/$total)..."
-                            }
-                        }
-                    }
-                    csvImportProgress = null
-                    snackbarHostState.showSnackbar("Skoob/CSV importado: ${parts.ifBlank { "nenhuma alteração" }}.")
-                }.onFailure { err ->
-                    csvImportProgress = null
-                    snackbarHostState.showSnackbar("Erro ao importar CSV: ${err.message}")
-                }
-            }
-        }
-    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -437,34 +134,57 @@ fun StatsScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Sua jornada literária e configurações",
+                            text = "Sua jornada literária e estatísticas",
                             style = MaterialTheme.typography.bodySmall,
                             color = ext.mutedText
                         )
                     }
-                    Surface(
-                        shape = CircleShape,
-                        color = ext.cardBackground,
-                        border = BorderStroke(1.dp, ext.cardBorder),
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable {
-                                val next = when (themeMode) {
-                                    AppThemeMode.SYSTEM -> AppThemeMode.DARK
-                                    AppThemeMode.DARK -> AppThemeMode.LIGHT
-                                    AppThemeMode.LIGHT -> AppThemeMode.SYSTEM
-                                }
-                                onSelectTheme(next)
-                            }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isCurrentlyDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
-                                contentDescription = "Alternar tema",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        Surface(
+                            shape = CircleShape,
+                            color = ext.cardBackground,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    val next = when (themeMode) {
+                                        AppThemeMode.SYSTEM -> AppThemeMode.DARK
+                                        AppThemeMode.DARK -> AppThemeMode.LIGHT
+                                        AppThemeMode.LIGHT -> AppThemeMode.SYSTEM
+                                    }
+                                    onSelectTheme(next)
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isCurrentlyDark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                    contentDescription = "Alternar tema",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = ext.cardBackground,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable { onOpenSettings() }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.Settings,
+                                    contentDescription = "Configurações",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -941,300 +661,8 @@ fun StatsScreen(
                 }
             }
 
-            // Aparência e Temas — Stitch compact 4-dot card
-            item {
-                val isCurrentlyDark = when (themeMode) {
-                    AppThemeMode.SYSTEM -> isSystemInDarkTheme()
-                    AppThemeMode.LIGHT -> false
-                    AppThemeMode.DARK -> true
-                }
-                EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Aparência e Temas",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Índigo, Esmeralda, Ametista, Âmbar",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ext.mutedText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AppColorPalette.entries.forEach { palette ->
-                                val selected = colorPalette == palette
-                                val swatch = palette.previewColors(isCurrentlyDark).primary
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(swatch)
-                                        .then(
-                                            if (selected) {
-                                                Modifier.border(2.5.dp, Color.White, CircleShape)
-                                            } else {
-                                                Modifier.border(1.dp, ext.cardBorder, CircleShape)
-                                            }
-                                        )
-                                        .clickable { onSelectPalette(palette) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Google Drive Cloud Backup Card — Stitch compact card
-            item {
-                EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Cloud,
-                                    contentDescription = null,
-                                    tint = ext.tealAccent,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Backup no Google Drive",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    val statusSubtitle = buildString {
-                                        append(if (autoDriveBackupEnabled) "Automático" else "Manual")
-                                        if (lastDriveBackupAt != null) {
-                                            append(" · ${formatEpochMillis(lastDriveBackupAt!!)}")
-                                        }
-                                    }
-                                    Text(
-                                        text = statusSubtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ext.mutedText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            if (isDriveBusy) {
-                                CircularProgressIndicator(
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            } else {
-                                Switch(
-                                    checked = autoDriveBackupEnabled,
-                                    onCheckedChange = { enable ->
-                                        if (enable) {
-                                            startDriveAction(PendingDriveAction.ENABLE_AUTO)
-                                        } else {
-                                            scope.launch {
-                                                repository.setAutoDriveBackupEnabled(false)
-                                                snackbarHostState.showSnackbar("Backup automático desativado")
-                                            }
-                                        }
-                                    }
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CompactActionPill(
-                                label = "Salvar agora",
-                                enabled = !isDriveBusy,
-                                onClick = { startDriveAction(PendingDriveAction.UPLOAD) }
-                            )
-                            CompactActionPill(
-                                label = "Restaurar",
-                                enabled = !isDriveBusy,
-                                onClick = { showRestoreDriveConfirm = true }
-                            )
-                            if (!driveAccountEmail.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.weight(1f))
-                                Text(
-                                    text = "Trocar conta",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.clickable {
-                                        scope.launch {
-                                            repository.setDriveAccountEmail(null)
-                                            startDriveAction(PendingDriveAction.UPLOAD, forceAccountPicker = true)
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Importar / Exportar CSV — Stitch compact row card
-            item {
-                EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Importar / Exportar CSV",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Skoob e Goodreads",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ext.mutedText
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                CompactActionPill(
-                                    label = "Importar",
-                                    enabled = csvImportProgress == null,
-                                    onClick = {
-                                        importCsvLauncher.launch(
-                                            arrayOf(
-                                                "text/csv",
-                                                "text/comma-separated-values",
-                                                "application/csv",
-                                                "text/plain",
-                                                "*/*"
-                                            )
-                                        )
-                                    }
-                                )
-                                CompactActionPill(
-                                    label = "Exportar",
-                                    enabled = csvImportProgress == null,
-                                    onClick = {
-                                        exportCsvLauncher.launch("estante-${LocalDate.now()}.csv")
-                                    }
-                                )
-                            }
-                        }
-                        if (csvImportProgress != null) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                Text(
-                                    text = csvImportProgress.orEmpty(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Backup JSON — Stitch compact row card
-            item {
-                EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Backup JSON",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Cópia completa do acervo e notas",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ext.mutedText
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CompactActionPill(
-                                label = "Importar",
-                                onClick = {
-                                    importLauncher.launch(arrayOf("application/json", "text/plain"))
-                                }
-                            )
-                            CompactActionPill(
-                                label = "Exportar",
-                                onClick = {
-                                    exportLauncher.launch("estante-backup-${LocalDate.now()}.json")
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
             item { Spacer(modifier = Modifier.height(12.dp)) }
         }
-    }
-
-    if (showRestoreDriveConfirm) {
-        AlertDialog(
-            onDismissRequest = { showRestoreDriveConfirm = false },
-            title = { Text("Restaurar do Google Drive?") },
-            text = {
-                Text("Isso substituirá os livros e notas atuais pelos dados do último backup salvo na sua conta do Google Drive.")
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showRestoreDriveConfirm = false
-                        startDriveAction(PendingDriveAction.RESTORE)
-                    }
-                ) {
-                    Text("Restaurar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRestoreDriveConfirm = false }) {
-                    Text("Cancelar")
-                }
-            }
-        )
     }
 
     if (showGoalDialog) {
@@ -1326,30 +754,5 @@ private fun RhythmSubCard(
                 color = valueColor
             )
         }
-    }
-}
-
-@Composable
-private fun CompactActionPill(
-    label: String,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
-    val ext = EstanteThemeColors.extended
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = ext.softSurface,
-        border = BorderStroke(1.dp, ext.cardBorder),
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else ext.mutedText,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-        )
     }
 }

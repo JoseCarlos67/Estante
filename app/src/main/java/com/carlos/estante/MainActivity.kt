@@ -63,6 +63,7 @@ import com.carlos.estante.ui.library.LibraryScreen
 import com.carlos.estante.ui.manual.ManualBookScreen
 import com.carlos.estante.ui.scanner.BarcodeScannerScreen
 import com.carlos.estante.ui.search.SearchBookScreen
+import com.carlos.estante.ui.settings.SettingsScreen
 import com.carlos.estante.ui.share.PostGeneratorScreen
 import com.carlos.estante.ui.stats.StatsScreen
 import com.carlos.estante.ui.theme.AppIconManager
@@ -110,6 +111,7 @@ class MainActivity : ComponentActivity() {
 private object Routes {
     const val LIBRARY = "library"
     const val STATS = "stats"
+    const val SETTINGS = "settings"
     const val SEARCH = "search?isbn={isbn}"
     const val SCANNER = "scanner"
     const val DETAIL = "detail/{bookId}"
@@ -247,14 +249,25 @@ private fun EstanteApp(
                     repository = repository,
                     themeMode = themeMode,
                     onToggleTheme = ::cycleTheme,
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onBookClick = { bookId -> navController.navigate(Routes.detail(bookId)) },
                     onScanBarcodeClick = { navController.navigate(Routes.SCANNER) }
                 )
             }
 
             composable(Routes.STATS) {
-                val context = androidx.compose.ui.platform.LocalContext.current
                 StatsScreen(
+                    repository = repository,
+                    themeMode = themeMode,
+                    onSelectTheme = { mode -> scope.launch { repository.setThemeMode(mode) } },
+                    onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                    onBookClick = { bookId -> navController.navigate(Routes.detail(bookId)) }
+                )
+            }
+
+            composable(Routes.SETTINGS) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                SettingsScreen(
                     repository = repository,
                     lookupService = lookupService,
                     driveBackupClient = driveBackupClient,
@@ -267,7 +280,7 @@ private fun EstanteApp(
                             AppIconManager.applyPaletteIcon(context, palette)
                         }
                     },
-                    onBookClick = { bookId -> navController.navigate(Routes.detail(bookId)) }
+                    onNavigateBack = { navController.popBackStack() }
                 )
             }
 

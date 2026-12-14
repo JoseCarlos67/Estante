@@ -101,8 +101,9 @@ app/src/main/java/com/carlos/estante/
     ├── manual/        # ManualBookScreen (cadastro/edição + galeria)
     ├── scanner/       # BarcodeScannerScreen (CameraX + ML Kit)
     ├── search/        # SearchBookScreen
+    ├── settings/      # SettingsScreen (temas, paletas, Google Drive, CSV e backup JSON)
     ├── share/         # PostGeneratorScreen, PostImageRenderer e WrappedImageRenderer
-    ├── stats/         # StatsScreen (estatísticas, retrospectiva, temas e backups)
+    ├── stats/         # StatsScreen (meta anual, estatísticas, retrospectiva e atividade recente)
     └── theme/         # EstanteTheme (4 paletas Claro/Escuro) e AppIconManager
 ```
 

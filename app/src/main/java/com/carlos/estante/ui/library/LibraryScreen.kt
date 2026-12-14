@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -136,6 +137,7 @@ fun LibraryScreen(
     repository: BookRepository,
     themeMode: AppThemeMode,
     onToggleTheme: () -> Unit,
+    onOpenSettings: () -> Unit,
     onBookClick: (Long) -> Unit,
     onScanBarcodeClick: () -> Unit
 ) {
@@ -285,6 +287,18 @@ fun LibraryScreen(
                                 },
                                 contentDescription = "Alternar tema (${themeMode.label})",
                                 tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = "Configurações",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
