@@ -71,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlos.estante.data.local.entity.BookEntity
@@ -159,7 +160,10 @@ fun BookDetailScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         IconButton(
                             onClick = onNavigateBack,
                             modifier = Modifier.size(36.dp)
@@ -174,42 +178,58 @@ fun BookDetailScreen(
                         Text(
                             text = "Detalhes da edição",
                             style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = {
                                 scope.launch {
                                     repository.toggleFavorite(bookId)
                                 }
-                            }
+                            },
+                            modifier = Modifier.size(38.dp)
                         ) {
                             Icon(
                                 imageVector = if (currentBook.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = if (currentBook.isFavorite) "Remover dos favoritos" else "Favoritar",
-                                tint = if (currentBook.isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground
+                                tint = if (currentBook.isFavorite) Color(0xFFEF4444) else MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
-                        IconButton(onClick = { onGeneratePost(bookId) }) {
+                        IconButton(
+                            onClick = { onGeneratePost(bookId) },
+                            modifier = Modifier.size(38.dp)
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.Share,
                                 contentDescription = "Gerar post para redes sociais",
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
-                        IconButton(onClick = { onEditBook(bookId) }) {
+                        IconButton(
+                            onClick = { onEditBook(bookId) },
+                            modifier = Modifier.size(38.dp)
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.Edit,
                                 contentDescription = "Editar edição",
-                                tint = ext.mutedText
+                                tint = ext.mutedText,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
-                        IconButton(onClick = { showDeleteConfirm = true }) {
+                        IconButton(
+                            onClick = { showDeleteConfirm = true },
+                            modifier = Modifier.size(38.dp)
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
                                 contentDescription = "Excluir livro",
-                                tint = ext.mutedText
+                                tint = ext.mutedText,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }

@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -424,7 +426,7 @@ private fun EstanteBottomBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BottomNavIconItem(
-                    icon = Icons.AutoMirrored.Rounded.LibraryBooks,
+                    icon = BookshelfNavIcon,
                     label = "Estante",
                     selected = isLibrarySelected,
                     onClick = onLibraryClick
@@ -465,6 +467,82 @@ private fun EstanteBottomBar(
             }
         }
     }
+}
+
+private val BookshelfNavIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "BookshelfNavIcon",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        // Outer bookcase frame + two shelves + books on top and bottom shelves
+        path(fill = SolidColor(Color.Black)) {
+            // Left vertical post
+            moveTo(3f, 3f)
+            lineTo(5f, 3f)
+            lineTo(5f, 21f)
+            lineTo(3f, 21f)
+            close()
+            // Right vertical post
+            moveTo(19f, 3f)
+            lineTo(21f, 3f)
+            lineTo(21f, 21f)
+            lineTo(19f, 21f)
+            close()
+            // Top bar
+            moveTo(3f, 3f)
+            lineTo(21f, 3f)
+            lineTo(21f, 5f)
+            lineTo(3f, 5f)
+            close()
+            // Middle shelf
+            moveTo(3f, 11.5f)
+            lineTo(21f, 11.5f)
+            lineTo(21f, 13.5f)
+            lineTo(3f, 13.5f)
+            close()
+            // Bottom shelf
+            moveTo(3f, 19f)
+            lineTo(21f, 19f)
+            lineTo(21f, 21f)
+            lineTo(3f, 21f)
+            close()
+            // Top shelf books (3 standing books)
+            moveTo(6.5f, 6.2f)
+            lineTo(9.2f, 6.2f)
+            lineTo(9.2f, 11.5f)
+            lineTo(6.5f, 11.5f)
+            close()
+            moveTo(10.2f, 7.2f)
+            lineTo(12.8f, 7.2f)
+            lineTo(12.8f, 11.5f)
+            lineTo(10.2f, 11.5f)
+            close()
+            moveTo(13.8f, 6.5f)
+            lineTo(16.6f, 6.5f)
+            lineTo(16.6f, 11.5f)
+            lineTo(13.8f, 11.5f)
+            close()
+            // Bottom shelf books (2 standing + 1 leaning)
+            moveTo(6.5f, 14.5f)
+            lineTo(9.5f, 14.5f)
+            lineTo(9.5f, 19f)
+            lineTo(6.5f, 19f)
+            close()
+            moveTo(10.5f, 15.2f)
+            lineTo(13.2f, 15.2f)
+            lineTo(13.2f, 19f)
+            lineTo(10.5f, 19f)
+            close()
+            moveTo(14.5f, 14.4f)
+            lineTo(17.2f, 14.9f)
+            lineTo(16.3f, 19f)
+            lineTo(13.6f, 18.5f)
+            close()
+        }
+    }.build()
 }
 
 @Composable
