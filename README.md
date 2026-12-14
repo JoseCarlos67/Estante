@@ -63,6 +63,18 @@ Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack 
   - **Importar / Exportar CSV (Skoob / Goodreads)**: importe sua estante sem duplicar livros existentes (com busca paralela automática de capas e páginas) ou exporte todo seu acervo para planilhas.
   - **Backup local em JSON**: exportação e restauração completa em arquivo `.json`.
 
+### App Linux — Editor de Mapa de Personagens (Desktop)
+O projeto também inclui um aplicativo nativo para **Linux (GTK 4 + WebKit 6)** em [desktop/estante-mapa](desktop/estante-mapa) para montar e editar árvores de personagens confortavelmente com mouse e teclado no PC, 100% compatível com o formato JSON do Android:
+```bash
+# Abrir o editor no Linux (ou passando um mapa .json já existente)
+./desktop/estante-mapa
+./desktop/estante-mapa caminho/para/mapa.json
+
+# Opcional: instalar atalho no menu de aplicativos do Linux
+./desktop/install-desktop.sh
+```
+Inclui a mesma física de repulsão do Android, os 10 grupos padrão + grupos personalizados por livro, exportação em **JSON** e **PNG**, além de envio em 1 clique direto para a pasta **Downloads** do celular conectado via USB (`ADB`).
+
 ---
 
 ## Tecnologias Utilizadas
