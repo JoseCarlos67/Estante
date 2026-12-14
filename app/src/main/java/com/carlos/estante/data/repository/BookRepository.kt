@@ -24,6 +24,7 @@ import com.carlos.estante.data.local.model.CharacterRole
 import com.carlos.estante.data.local.model.HistoryEntryType
 import com.carlos.estante.data.local.model.ReadingStatus
 import com.carlos.estante.data.local.model.RelationType
+import com.carlos.estante.ui.characters.CharacterGraphPhysics
 import com.carlos.estante.domain.StatusTransitionHelper
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -730,7 +731,7 @@ class BookRepository(
         role: CharacterRole
     ): Long {
         val existing = characterDao.getCharactersForBookOnce(bookId)
-        val (spawnX, spawnY) = computeSpawnPosition(existing.size)
+        val (spawnX, spawnY) = CharacterGraphPhysics.computeNonOverlappingSpawn(existing)
         val now = System.currentTimeMillis()
         val id = characterDao.insertCharacter(
             BookCharacterEntity(
@@ -763,6 +764,16 @@ class BookRepository(
 
     suspend fun updateCharacterPosition(characterId: Long, posX: Float, posY: Float) {
         characterDao.updateCharacterPosition(characterId, posX, posY)
+    }
+
+    suspend fun updateCharacterPositions(positions: Map<Long, Pair<Float, Float>>) {
+        if (positions.isEmpty()) return
+        val now = System.currentTimeMillis()
+        characterDao.runInTransaction {
+            positions.forEach { (id, pos) ->
+                characterDao.updateCharacterPosition(id, pos.first, pos.second, now)
+            }
+        }
     }
 
     suspend fun deleteCharacter(bookId: Long, characterId: Long) {
@@ -806,52 +817,19 @@ class BookRepository(
     }
 
     /**
-     * Arranges all characters of a book cleanly in concentric rings (protagonists in the inner ring)
-     * so nodes never overlap and relations are easy to read.
+     * Arranges all characters of a book using force-directed physics (strong pairwise repulsion +
+     * spring attraction along relations + overlap separation) so nodes never crowd or overlap.
      */
     suspend fun autoLayoutCharacters(bookId: Long) {
         val characters = characterDao.getCharactersForBookOnce(bookId)
         if (characters.isEmpty()) return
-
-        val ordered = characters.sortedWith(
-            compareBy<BookCharacterEntity> {
-                when (it.role) {
-                    CharacterRole.PROTAGONIST -> 0
-                    CharacterRole.FAMILY -> 1
-                    CharacterRole.ALLY -> 2
-                    CharacterRole.ANTAGONIST -> 3
-                    CharacterRole.SUPPORTING -> 4
-                }
-            }.thenBy { it.name.lowercase() }
-        )
+        val relations = characterDao.getRelationsForBookOnce(bookId)
+        val layout = CharacterGraphPhysics.computeForceDirectedLayout(characters, relations)
 
         val now = System.currentTimeMillis()
         characterDao.runInTransaction {
-            if (ordered.size == 1) {
-                characterDao.updateCharacterPosition(ordered[0].id, 0f, 0f, now)
-                return@runInTransaction
-            }
-            var idx = 0
-            // Place single protagonist at center when 4+ characters exist
-            if (ordered.size >= 4 && ordered.first().role == CharacterRole.PROTAGONIST) {
-                characterDao.updateCharacterPosition(ordered[0].id, 0f, 0f, now)
-                idx = 1
-            }
-
-            var ring = 1
-            while (idx < ordered.size) {
-                val capacity = (ring * 6).coerceAtLeast(5)
-                val remaining = ordered.size - idx
-                val countInRing = minOf(capacity, remaining)
-                val radius = ring * 300f
-                for (i in 0 until countInRing) {
-                    val angle = (2.0 * PI * i / countInRing) - PI / 2.0
-                    val x = (radius * cos(angle)).toFloat()
-                    val y = (radius * sin(angle)).toFloat()
-                    characterDao.updateCharacterPosition(ordered[idx + i].id, x, y, now)
-                }
-                idx += countInRing
-                ring++
+            layout.forEach { (id, pos) ->
+                characterDao.updateCharacterPosition(id, pos.first, pos.second, now)
             }
         }
         touchBookUpdatedAt(bookId)
@@ -991,15 +969,6 @@ class BookRepository(
             }
             addedChars to addedRels
         }
-    }
-
-    private fun computeSpawnPosition(existingCount: Int): Pair<Float, Float> {
-        if (existingCount == 0) return 0f to 0f
-        val ring = ((existingCount - 1) / 6) + 1
-        val posInRing = (existingCount - 1) % 6
-        val angle = (2.0 * PI * posInRing / 6.0) - PI / 2.0 + (ring * 0.35)
-        val radius = ring * 270f
-        return (radius * cos(angle)).toFloat() to (radius * sin(angle)).toFloat()
     }
 
     private suspend fun touchBookUpdatedAt(bookId: Long) {

@@ -68,6 +68,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,6 +76,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +85,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -201,6 +204,18 @@ fun CharacterMapScreen(
     // Canvas pan/zoom state
     var scale by remember { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
+    var didAutoZoom by remember { mutableStateOf(false) }
+
+    LaunchedEffect(characters.size) {
+        if (!didAutoZoom && characters.isNotEmpty()) {
+            didAutoZoom = true
+            if (characters.size >= 7) {
+                scale = 0.72f
+            }
+        }
+    }
+
+    val latestCharacters by rememberUpdatedState(characters)
 
     val importableBooks = remember(allBooks, charCountsByBook, bookId) {
         allBooks.filter { it.id != bookId && (charCountsByBook[it.id] ?: 0) > 0 }
@@ -320,9 +335,9 @@ fun CharacterMapScreen(
                                 scope.launch {
                                     repository.autoLayoutCharacters(bookId)
                                     liveDragPositions.clear()
-                                    scale = 1f
+                                    scale = if (characters.size >= 7) 0.72f else 1f
                                     panOffset = Offset.Zero
-                                    snackbarHostState.showSnackbar("Mapa reorganizado")
+                                    snackbarHostState.showSnackbar("Mapa reorganizado com repulsão")
                                 }
                             },
                             modifier = Modifier.size(36.dp)
@@ -434,12 +449,13 @@ fun CharacterMapScreen(
                         }
                         .pointerInput(Unit) {
                             detectTransformGestures { _, pan, zoom, _ ->
-                                scale = (scale * zoom).coerceIn(0.45f, 2.2f)
+                                scale = (scale * zoom).coerceIn(0.3f, 2.2f)
                                 panOffset += pan
                             }
                         }
                 ) {
                     val density = LocalDensity.current
+                    val dpToPx = density.density
                     val centerX = with(density) { (maxWidth / 2).toPx() }
                     val centerY = with(density) { (maxHeight / 2).toPx() }
                     val dotColor = ext.cardBorder.copy(alpha = 0.45f)
@@ -447,8 +463,8 @@ fun CharacterMapScreen(
                     fun screenPos(ch: BookCharacterEntity): Offset {
                         val world = liveDragPositions[ch.id] ?: Offset(ch.posX, ch.posY)
                         return Offset(
-                            x = centerX + world.x * scale + panOffset.x,
-                            y = centerY + world.y * scale + panOffset.y
+                            x = centerX + world.x * dpToPx * scale + panOffset.x,
+                            y = centerY + world.y * dpToPx * scale + panOffset.y
                         )
                     }
 
@@ -492,12 +508,12 @@ fun CharacterMapScreen(
 
                             if (rel.isDirected) {
                                 val angle = atan2((p2.y - p1.y).toDouble(), (p2.x - p1.x).toDouble())
-                                val arrowDist = 54f * scale.coerceIn(0.7f, 1.3f)
+                                val arrowDist = 42f * dpToPx * scale
                                 val tip = Offset(
                                     x = p2.x - (arrowDist * cos(angle)).toFloat(),
                                     y = p2.y - (arrowDist * sin(angle)).toFloat()
                                 )
-                                val arrowSize = 14f
+                                val arrowSize = (10f * dpToPx * scale).coerceIn(8f, 22f)
                                 val path = Path().apply {
                                     moveTo(tip.x, tip.y)
                                     lineTo(
@@ -541,6 +557,10 @@ fun CharacterMapScreen(
                                         y = (mid.y - 12.dp.toPx()).roundToInt()
                                     )
                                 }
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
                                 .clickable { editingRelation = rel }
                         ) {
                             Text(
@@ -579,30 +599,46 @@ fun CharacterMapScreen(
                                         y = (pos.y - nodeHalfH).roundToInt()
                                     )
                                 }
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
                                 .widthIn(min = 112.dp, max = 148.dp)
-                                .pointerInput(character.id, scale) {
+                                .pointerInput(character.id, scale, dpToPx) {
                                     detectDragGestures(
                                         onDragStart = {
-                                            liveDragPositions[character.id] = Offset(character.posX, character.posY)
+                                            latestCharacters.forEach { ch ->
+                                                if (ch.id !in liveDragPositions) {
+                                                    liveDragPositions[ch.id] = Offset(ch.posX, ch.posY)
+                                                }
+                                            }
                                         },
                                         onDrag = { change, dragAmount ->
                                             change.consume()
                                             val current = liveDragPositions[character.id]
                                                 ?: Offset(character.posX, character.posY)
-                                            liveDragPositions[character.id] = Offset(
-                                                x = current.x + dragAmount.x / scale,
-                                                y = current.y + dragAmount.y / scale
+                                            val nextX = current.x + dragAmount.x / dpToPx
+                                            val nextY = current.y + dragAmount.y / dpToPx
+
+                                            val snapshot = latestCharacters.associate { ch ->
+                                                val p = liveDragPositions[ch.id] ?: Offset(ch.posX, ch.posY)
+                                                ch.id to (p.x to p.y)
+                                            }
+                                            val resolved = CharacterGraphPhysics.applyDragRepulsion(
+                                                positions = snapshot,
+                                                draggedId = character.id,
+                                                targetX = nextX,
+                                                targetY = nextY
                                             )
+                                            resolved.forEach { (id, posPair) ->
+                                                liveDragPositions[id] = Offset(posPair.first, posPair.second)
+                                            }
                                         },
                                         onDragEnd = {
-                                            val finalPos = liveDragPositions[character.id]
-                                            if (finalPos != null) {
+                                            val moved = liveDragPositions.mapValues { (_, off) -> off.x to off.y }
+                                            if (moved.isNotEmpty()) {
                                                 scope.launch {
-                                                    repository.updateCharacterPosition(
-                                                        character.id,
-                                                        finalPos.x,
-                                                        finalPos.y
-                                                    )
+                                                    repository.updateCharacterPositions(moved)
                                                 }
                                             }
                                         }
