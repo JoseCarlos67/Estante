@@ -1,5 +1,7 @@
 package com.carlos.estante.data.repository
 
+import com.carlos.estante.data.backup.BackupCharacter
+import com.carlos.estante.data.backup.BackupCharacterRelation
 import com.carlos.estante.data.backup.BackupManager
 import com.carlos.estante.data.backup.CsvImportSummary
 import com.carlos.estante.data.backup.SkoobCsvImporter
@@ -9,13 +11,18 @@ import com.carlos.estante.data.remote.BookLookupService
 import com.carlos.estante.data.local.AppColorPalette
 import com.carlos.estante.data.local.AppThemeMode
 import com.carlos.estante.data.local.BookDao
+import com.carlos.estante.data.local.CharacterDao
 import com.carlos.estante.data.local.ShelfViewMode
 import com.carlos.estante.data.local.UserPreferencesRepository
+import com.carlos.estante.data.local.entity.BookCharacterEntity
 import com.carlos.estante.data.local.entity.BookEntity
+import com.carlos.estante.data.local.entity.CharacterRelationEntity
 import com.carlos.estante.data.local.entity.ReadingHistoryEntity
 import com.carlos.estante.data.local.model.BookFormat
+import com.carlos.estante.data.local.model.CharacterRole
 import com.carlos.estante.data.local.model.HistoryEntryType
 import com.carlos.estante.data.local.model.ReadingStatus
+import com.carlos.estante.data.local.model.RelationType
 import com.carlos.estante.domain.StatusTransitionHelper
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -26,9 +33,13 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 class BookRepository(
     private val bookDao: BookDao,
+    private val characterDao: CharacterDao,
     private val preferencesRepository: UserPreferencesRepository,
     private val backupManager: BackupManager = BackupManager()
 ) {
@@ -564,19 +575,33 @@ class BookRepository(
     suspend fun exportBackupJson(): String {
         val all = bookDao.getAllBooksWithHistory()
         val goal = preferencesRepository.getAnnualReadingGoal()
-        return backupManager.exportToJson(all, goal)
+        val charsByBook = characterDao.getAllCharactersOnce().groupBy { it.bookId }
+        val relsByBook = characterDao.getAllRelationsOnce().groupBy { it.bookId }
+        return backupManager.exportToJson(
+            booksWithHistory = all,
+            annualGoal = goal,
+            charactersByBook = charsByBook,
+            relationsByBook = relsByBook
+        )
     }
 
     /**
-     * Merges local books/history with an existing remote JSON backup (if any),
-     * updates local Room DB if remote contained additional books/notes,
+     * Merges local books/history/characters with an existing remote JSON backup (if any),
+     * updates local Room DB if remote contained additional books/notes/characters,
      * and returns the merged JSON ready to upload to Google Drive.
      */
     suspend fun mergeWithRemoteAndPrepareUpload(remoteRawJson: String?): Result<Pair<String, Int>> {
         return runCatching {
             val localBooks = bookDao.getAllBooksWithHistory()
             val localGoal = preferencesRepository.getAnnualReadingGoal()
-            val localBackup = backupManager.buildBackup(localBooks, localGoal)
+            val localCharsByBook = characterDao.getAllCharactersOnce().groupBy { it.bookId }
+            val localRelsByBook = characterDao.getAllRelationsOnce().groupBy { it.bookId }
+            val localBackup = backupManager.buildBackup(
+                booksWithHistory = localBooks,
+                annualGoal = localGoal,
+                charactersByBook = localCharsByBook,
+                relationsByBook = localRelsByBook
+            )
 
             if (remoteRawJson.isNullOrBlank()) {
                 return@runCatching backupManager.serialize(localBackup) to localBackup.books.size
@@ -591,7 +616,14 @@ class BookRepository(
             // Crucially, update existing books IN-PLACE inside a single transaction so Room IDs never change
             // and the UI updates atomically.
             if (merged.hasRemoteChangesForLocal) {
-                val localByKey = localBooks.associateBy { backupManager.bookKey(it.toBackupBook()) }
+                val localByKey = localBooks.associateBy {
+                    backupManager.bookKey(
+                        it.toBackupBook(
+                            characters = localCharsByBook[it.book.id].orEmpty(),
+                            relations = localRelsByBook[it.book.id].orEmpty()
+                        )
+                    )
+                }
                 bookDao.runInTransaction {
                     merged.mergedBackup.books.forEach { mergedBook ->
                         val key = backupManager.bookKey(mergedBook)
@@ -602,9 +634,18 @@ class BookRepository(
                             mergedHistory.forEach { entry ->
                                 bookDao.insertHistoryEntry(entry.copy(id = 0, bookId = newId))
                             }
+                            insertBackupCharactersAndRelations(
+                                bookId = newId,
+                                backupCharacters = mergedBook.characters,
+                                backupRelations = mergedBook.characterRelations
+                            )
                         } else {
                             val preservedBookId = existingLocal.book.id
-                            if (existingLocal.toBackupBook() != mergedBook) {
+                            val existingBackup = existingLocal.toBackupBook(
+                                characters = localCharsByBook[preservedBookId].orEmpty(),
+                                relations = localRelsByBook[preservedBookId].orEmpty()
+                            )
+                            if (existingBackup != mergedBook) {
                                 bookDao.updateBook(mergedEntity.copy(id = preservedBookId))
                                 val existingHistorySignatures = existingLocal.history.map { e ->
                                     listOf(e.recordedAt / 1000L, e.entryType.name, e.pageNumber, e.durationMinutes, e.note.trim())
@@ -621,6 +662,11 @@ class BookRepository(
                                         bookDao.insertHistoryEntry(entry.copy(id = 0, bookId = preservedBookId))
                                     }
                                 }
+                                mergeBackupCharactersIntoBook(
+                                    bookId = preservedBookId,
+                                    backupCharacters = mergedBook.characters,
+                                    backupRelations = mergedBook.characterRelations
+                                )
                             }
                         }
                     }
@@ -636,10 +682,356 @@ class BookRepository(
 
     suspend fun importBackupJson(rawJson: String): Result<Int> {
         return backupManager.parseFromJson(rawJson).map { backup ->
-            val pairs = backup.books.map { it.toEntityPair() }
-            bookDao.replaceAllBooksWithHistory(pairs)
+            bookDao.runInTransaction {
+                bookDao.deleteAllBooks()
+                backup.books.forEach { backupBook ->
+                    val (bookEntity, historyEntities) = backupBook.toEntityPair()
+                    val insertedBookId = bookDao.insertBook(bookEntity.copy(id = 0))
+                    historyEntities.forEach { entry ->
+                        bookDao.insertHistoryEntry(entry.copy(id = 0, bookId = insertedBookId))
+                    }
+                    insertBackupCharactersAndRelations(
+                        bookId = insertedBookId,
+                        backupCharacters = backupBook.characters,
+                        backupRelations = backupBook.characterRelations
+                    )
+                }
+            }
             preferencesRepository.setAnnualReadingGoal(backup.annualReadingGoal)
             backup.books.size
+        }
+    }
+
+    // --- Character Map & Relations ---
+
+    fun observeCharactersForBook(bookId: Long): Flow<List<BookCharacterEntity>> =
+        characterDao.observeCharactersForBook(bookId)
+
+    fun observeRelationsForBook(bookId: Long): Flow<List<CharacterRelationEntity>> =
+        characterDao.observeRelationsForBook(bookId)
+
+    fun observeCharacterCount(bookId: Long): Flow<Int> =
+        characterDao.observeCharacterCount(bookId)
+
+    fun observeRelationCount(bookId: Long): Flow<Int> =
+        characterDao.observeRelationCount(bookId)
+
+    fun observeCharacterCountsByBook(): Flow<Map<Long, Int>> =
+        characterDao.observeCharacterCountsByBook().map { list ->
+            list.associate { it.bookId to it.characterCount }
+        }
+
+    suspend fun addCharacter(
+        bookId: Long,
+        name: String,
+        alias: String?,
+        description: String,
+        role: CharacterRole
+    ): Long {
+        val existing = characterDao.getCharactersForBookOnce(bookId)
+        val (spawnX, spawnY) = computeSpawnPosition(existing.size)
+        val now = System.currentTimeMillis()
+        val id = characterDao.insertCharacter(
+            BookCharacterEntity(
+                bookId = bookId,
+                name = name.trim(),
+                alias = alias?.trim()?.takeIf { it.isNotEmpty() },
+                description = description.trim(),
+                role = role,
+                posX = spawnX,
+                posY = spawnY,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+        touchBookUpdatedAt(bookId)
+        return id
+    }
+
+    suspend fun updateCharacter(character: BookCharacterEntity) {
+        characterDao.updateCharacter(
+            character.copy(
+                name = character.name.trim(),
+                alias = character.alias?.trim()?.takeIf { it.isNotEmpty() },
+                description = character.description.trim(),
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        touchBookUpdatedAt(character.bookId)
+    }
+
+    suspend fun updateCharacterPosition(characterId: Long, posX: Float, posY: Float) {
+        characterDao.updateCharacterPosition(characterId, posX, posY)
+    }
+
+    suspend fun deleteCharacter(bookId: Long, characterId: Long) {
+        characterDao.deleteCharacterById(characterId)
+        touchBookUpdatedAt(bookId)
+    }
+
+    suspend fun addRelation(
+        bookId: Long,
+        fromCharacterId: Long,
+        toCharacterId: Long,
+        label: String,
+        relationType: RelationType,
+        isDirected: Boolean
+    ): Long {
+        if (fromCharacterId == toCharacterId) return -1L
+        val id = characterDao.insertRelation(
+            CharacterRelationEntity(
+                bookId = bookId,
+                fromCharacterId = fromCharacterId,
+                toCharacterId = toCharacterId,
+                label = label.trim().ifBlank { relationType.label },
+                relationType = relationType,
+                isDirected = isDirected
+            )
+        )
+        touchBookUpdatedAt(bookId)
+        return id
+    }
+
+    suspend fun updateRelation(relation: CharacterRelationEntity) {
+        characterDao.updateRelation(
+            relation.copy(label = relation.label.trim().ifBlank { relation.relationType.label })
+        )
+        touchBookUpdatedAt(relation.bookId)
+    }
+
+    suspend fun deleteRelation(bookId: Long, relationId: Long) {
+        characterDao.deleteRelationById(relationId)
+        touchBookUpdatedAt(bookId)
+    }
+
+    /**
+     * Arranges all characters of a book cleanly in concentric rings (protagonists in the inner ring)
+     * so nodes never overlap and relations are easy to read.
+     */
+    suspend fun autoLayoutCharacters(bookId: Long) {
+        val characters = characterDao.getCharactersForBookOnce(bookId)
+        if (characters.isEmpty()) return
+
+        val ordered = characters.sortedWith(
+            compareBy<BookCharacterEntity> {
+                when (it.role) {
+                    CharacterRole.PROTAGONIST -> 0
+                    CharacterRole.FAMILY -> 1
+                    CharacterRole.ALLY -> 2
+                    CharacterRole.ANTAGONIST -> 3
+                    CharacterRole.SUPPORTING -> 4
+                }
+            }.thenBy { it.name.lowercase() }
+        )
+
+        val now = System.currentTimeMillis()
+        characterDao.runInTransaction {
+            if (ordered.size == 1) {
+                characterDao.updateCharacterPosition(ordered[0].id, 0f, 0f, now)
+                return@runInTransaction
+            }
+            var idx = 0
+            // Place single protagonist at center when 4+ characters exist
+            if (ordered.size >= 4 && ordered.first().role == CharacterRole.PROTAGONIST) {
+                characterDao.updateCharacterPosition(ordered[0].id, 0f, 0f, now)
+                idx = 1
+            }
+
+            var ring = 1
+            while (idx < ordered.size) {
+                val capacity = (ring * 6).coerceAtLeast(5)
+                val remaining = ordered.size - idx
+                val countInRing = minOf(capacity, remaining)
+                val radius = ring * 300f
+                for (i in 0 until countInRing) {
+                    val angle = (2.0 * PI * i / countInRing) - PI / 2.0
+                    val x = (radius * cos(angle)).toFloat()
+                    val y = (radius * sin(angle)).toFloat()
+                    characterDao.updateCharacterPosition(ordered[idx + i].id, x, y, now)
+                }
+                idx += countInRing
+                ring++
+            }
+        }
+        touchBookUpdatedAt(bookId)
+    }
+
+    /**
+     * Imports characters and their relations from another book (ideal for book series/trilogies),
+     * skipping duplicates by normalized name and remapping relation IDs cleanly.
+     */
+    suspend fun importCharactersFromBook(sourceBookId: Long, targetBookId: Long): Pair<Int, Int> {
+        if (sourceBookId == targetBookId) return 0 to 0
+        val sourceChars = characterDao.getCharactersForBookOnce(sourceBookId)
+        if (sourceChars.isEmpty()) return 0 to 0
+        val sourceRels = characterDao.getRelationsForBookOnce(sourceBookId)
+
+        var addedChars = 0
+        var addedRels = 0
+        characterDao.runInTransaction {
+            val targetExistingChars = characterDao.getCharactersForBookOnce(targetBookId)
+            val targetIdByNormName = targetExistingChars
+                .associate { it.name.trim().lowercase() to it.id }
+                .toMutableMap()
+            val sourceToTargetId = mutableMapOf<Long, Long>()
+
+            sourceChars.forEach { src ->
+                val norm = src.name.trim().lowercase()
+                val existingTargetId = targetIdByNormName[norm]
+                if (existingTargetId != null) {
+                    sourceToTargetId[src.id] = existingTargetId
+                } else {
+                    val newId = characterDao.insertCharacter(
+                        src.copy(
+                            id = 0,
+                            bookId = targetBookId,
+                            createdAt = System.currentTimeMillis(),
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                    targetIdByNormName[norm] = newId
+                    sourceToTargetId[src.id] = newId
+                    addedChars++
+                }
+            }
+
+            val existingTargetRelSigs = characterDao.getRelationsForBookOnce(targetBookId).map {
+                listOf(it.fromCharacterId, it.toCharacterId, it.label.trim().lowercase())
+            }.toMutableSet()
+
+            sourceRels.forEach { rel ->
+                val newFrom = sourceToTargetId[rel.fromCharacterId] ?: return@forEach
+                val newTo = sourceToTargetId[rel.toCharacterId] ?: return@forEach
+                val sig = listOf(newFrom, newTo, rel.label.trim().lowercase())
+                if (newFrom != newTo && sig !in existingTargetRelSigs) {
+                    characterDao.insertRelation(
+                        rel.copy(
+                            id = 0,
+                            bookId = targetBookId,
+                            fromCharacterId = newFrom,
+                            toCharacterId = newTo,
+                            createdAt = System.currentTimeMillis()
+                        )
+                    )
+                    existingTargetRelSigs.add(sig)
+                    addedRels++
+                }
+            }
+        }
+
+        if (addedChars > 0 || addedRels > 0) {
+            touchBookUpdatedAt(targetBookId)
+        }
+        return addedChars to addedRels
+    }
+
+    private fun computeSpawnPosition(existingCount: Int): Pair<Float, Float> {
+        if (existingCount == 0) return 0f to 0f
+        val ring = ((existingCount - 1) / 6) + 1
+        val posInRing = (existingCount - 1) % 6
+        val angle = (2.0 * PI * posInRing / 6.0) - PI / 2.0 + (ring * 0.35)
+        val radius = ring * 270f
+        return (radius * cos(angle)).toFloat() to (radius * sin(angle)).toFloat()
+    }
+
+    private suspend fun touchBookUpdatedAt(bookId: Long) {
+        val book = bookDao.getBookById(bookId) ?: return
+        bookDao.updateBook(book.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    private suspend fun insertBackupCharactersAndRelations(
+        bookId: Long,
+        backupCharacters: List<BackupCharacter>,
+        backupRelations: List<BackupCharacterRelation>
+    ) {
+        if (backupCharacters.isEmpty()) return
+        val idByName = mutableMapOf<String, Long>()
+        backupCharacters.forEach { ch ->
+            val newId = characterDao.insertCharacter(
+                BookCharacterEntity(
+                    bookId = bookId,
+                    name = ch.name,
+                    alias = ch.alias,
+                    description = ch.description,
+                    role = ch.role,
+                    posX = ch.posX,
+                    posY = ch.posY,
+                    createdAt = ch.createdAt,
+                    updatedAt = ch.updatedAt
+                )
+            )
+            idByName[ch.name.trim().lowercase()] = newId
+        }
+        backupRelations.forEach { rel ->
+            val fromId = idByName[rel.fromName.trim().lowercase()] ?: return@forEach
+            val toId = idByName[rel.toName.trim().lowercase()] ?: return@forEach
+            if (fromId != toId) {
+                characterDao.insertRelation(
+                    CharacterRelationEntity(
+                        bookId = bookId,
+                        fromCharacterId = fromId,
+                        toCharacterId = toId,
+                        label = rel.label,
+                        relationType = rel.relationType,
+                        isDirected = rel.isDirected,
+                        createdAt = rel.createdAt
+                    )
+                )
+            }
+        }
+    }
+
+    private suspend fun mergeBackupCharactersIntoBook(
+        bookId: Long,
+        backupCharacters: List<BackupCharacter>,
+        backupRelations: List<BackupCharacterRelation>
+    ) {
+        if (backupCharacters.isEmpty()) return
+        val existingChars = characterDao.getCharactersForBookOnce(bookId)
+        val idByName = existingChars.associate { it.name.trim().lowercase() to it.id }.toMutableMap()
+
+        backupCharacters.forEach { ch ->
+            val norm = ch.name.trim().lowercase()
+            if (norm !in idByName) {
+                val newId = characterDao.insertCharacter(
+                    BookCharacterEntity(
+                        bookId = bookId,
+                        name = ch.name,
+                        alias = ch.alias,
+                        description = ch.description,
+                        role = ch.role,
+                        posX = ch.posX,
+                        posY = ch.posY,
+                        createdAt = ch.createdAt,
+                        updatedAt = ch.updatedAt
+                    )
+                )
+                idByName[norm] = newId
+            }
+        }
+
+        val existingRelSigs = characterDao.getRelationsForBookOnce(bookId).map {
+            listOf(it.fromCharacterId, it.toCharacterId, it.label.trim().lowercase())
+        }.toMutableSet()
+
+        backupRelations.forEach { rel ->
+            val fromId = idByName[rel.fromName.trim().lowercase()] ?: return@forEach
+            val toId = idByName[rel.toName.trim().lowercase()] ?: return@forEach
+            val sig = listOf(fromId, toId, rel.label.trim().lowercase())
+            if (fromId != toId && sig !in existingRelSigs) {
+                characterDao.insertRelation(
+                    CharacterRelationEntity(
+                        bookId = bookId,
+                        fromCharacterId = fromId,
+                        toCharacterId = toId,
+                        label = rel.label,
+                        relationType = rel.relationType,
+                        isDirected = rel.isDirected,
+                        createdAt = rel.createdAt
+                    )
+                )
+                existingRelSigs.add(sig)
+            }
         }
     }
 

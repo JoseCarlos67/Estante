@@ -57,6 +57,7 @@ import com.carlos.estante.data.local.AppThemeMode
 import com.carlos.estante.data.remote.BookLookupService
 import com.carlos.estante.data.repository.BookRepository
 import com.carlos.estante.ui.components.tactileClickable
+import com.carlos.estante.ui.characters.CharacterMapScreen
 import com.carlos.estante.ui.detail.BookDetailScreen
 import com.carlos.estante.ui.library.LibraryScreen
 import com.carlos.estante.ui.manual.ManualBookScreen
@@ -112,6 +113,7 @@ private object Routes {
     const val SEARCH = "search?isbn={isbn}"
     const val SCANNER = "scanner"
     const val DETAIL = "detail/{bookId}"
+    const val CHARACTERS = "characters/{bookId}"
     const val POST_GENERATOR = "post/{bookId}"
     const val MANUAL_ADD = "manual?isbn={isbn}"
     const val MANUAL_EDIT = "manual/edit/{bookId}"
@@ -120,6 +122,8 @@ private object Routes {
         if (isbn.isNullOrBlank()) "search" else "search?isbn=$isbn"
 
     fun detail(bookId: Long): String = "detail/$bookId"
+
+    fun characters(bookId: Long): String = "characters/$bookId"
 
     fun postGenerator(bookId: Long): String = "post/$bookId"
 
@@ -314,7 +318,20 @@ private fun EstanteApp(
                     repository = repository,
                     onNavigateBack = { navController.popBackStack() },
                     onEditBook = { id -> navController.navigate(Routes.manualEdit(id)) },
-                    onGeneratePost = { id -> navController.navigate(Routes.postGenerator(id)) }
+                    onGeneratePost = { id -> navController.navigate(Routes.postGenerator(id)) },
+                    onOpenCharacterMap = { id -> navController.navigate(Routes.characters(id)) }
+                )
+            }
+
+            composable(
+                route = Routes.CHARACTERS,
+                arguments = listOf(navArgument("bookId") { type = NavType.LongType })
+            ) { entry ->
+                val bookId = entry.arguments?.getLong("bookId") ?: return@composable
+                CharacterMapScreen(
+                    bookId = bookId,
+                    repository = repository,
+                    onNavigateBack = { navController.popBackStack() }
                 )
             }
 

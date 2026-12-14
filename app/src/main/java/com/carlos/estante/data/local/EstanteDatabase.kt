@@ -7,17 +7,25 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.carlos.estante.data.local.entity.BookCharacterEntity
 import com.carlos.estante.data.local.entity.BookEntity
+import com.carlos.estante.data.local.entity.CharacterRelationEntity
 import com.carlos.estante.data.local.entity.ReadingHistoryEntity
 
 @Database(
-    entities = [BookEntity::class, ReadingHistoryEntity::class],
-    version = 3,
+    entities = [
+        BookEntity::class,
+        ReadingHistoryEntity::class,
+        BookCharacterEntity::class,
+        CharacterRelationEntity::class
+    ],
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
 abstract class EstanteDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
+    abstract fun characterDao(): CharacterDao
 
     companion object {
         @Volatile
@@ -44,6 +52,50 @@ abstract class EstanteDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `book_characters` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `bookId` INTEGER NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `alias` TEXT,
+                        `description` TEXT NOT NULL,
+                        `role` TEXT NOT NULL,
+                        `posX` REAL NOT NULL,
+                        `posY` REAL NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_book_characters_bookId` ON `book_characters` (`bookId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `character_relations` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `bookId` INTEGER NOT NULL,
+                        `fromCharacterId` INTEGER NOT NULL,
+                        `toCharacterId` INTEGER NOT NULL,
+                        `label` TEXT NOT NULL,
+                        `relationType` TEXT NOT NULL,
+                        `isDirected` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`fromCharacterId`) REFERENCES `book_characters`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`toCharacterId`) REFERENCES `book_characters`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_character_relations_bookId` ON `character_relations` (`bookId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_character_relations_fromCharacterId` ON `character_relations` (`fromCharacterId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_character_relations_toCharacterId` ON `character_relations` (`toCharacterId`)")
+            }
+        }
+
         fun getInstance(context: Context): EstanteDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -51,7 +103,7 @@ abstract class EstanteDatabase : RoomDatabase() {
                     EstanteDatabase::class.java,
                     "estante.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -26,3 +26,21 @@ enum class HistoryEntryType(val label: String) {
     FINISHED("Leitura concluída"),
     STATUS_CHANGE("Mudança de status")
 }
+
+@Serializable
+enum class CharacterRole(val label: String) {
+    PROTAGONIST("Protagonista"),
+    ALLY("Aliado"),
+    FAMILY("Família"),
+    ANTAGONIST("Antagonista"),
+    SUPPORTING("Secundário")
+}
+
+@Serializable
+enum class RelationType(val label: String) {
+    FAMILY("Família"),
+    ROMANCE("Romance"),
+    ALLY("Aliado"),
+    CONFLICT("Conflito"),
+    NEUTRAL("Outro")
+}

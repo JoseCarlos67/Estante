@@ -29,6 +29,7 @@ Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack 
 - **Histórico e Notas separados**: abas independentes para **`Histórico`** (linha do tempo de progresso e marcos) e **`Notas`** (citações e reflexões com página de referência opcional), permitindo anotar tanto de forma avulsa quanto no momento de registrar um progresso.
 - **Meias estrelas (0,5 a 5,0) e Releituras**: avalie com precisão de meia estrela e inicie **releituras** preservando todo o histórico anterior.
 - **Favoritos, Posse, Tags e Empréstimos**: marque livros favoritos (❤️), indique se possui na estante (*Tenho na estante*), organize com **tags personalizadas** e controle **empréstimos** com nome, data e registro rápido de devolução.
+- **Mapa de Personagens e Relações**: grafo interativo (arrastar nós, pan & zoom e auto-organização) + modo lista com busca para registrar personagens (nome, apelido, papel/cor e descrição), conectar relações direcionadas ou mútuas, **importar mapas entre livros de uma mesma saga** e sincronizar tudo no backup.
 
 ### Compartilhamento para Redes Sociais e Retrospectiva Anual
 - **Gerador de Posts / Templates**: crie imagens em alta resolução no formato **Story (1080×1920)** ou **Miniatura (1080×540)** com prévia ao vivo, fundo com capa desfocada / cor sólida / **PNG transparente**, avaliação com meias estrelas, progresso e card de nota/citação.

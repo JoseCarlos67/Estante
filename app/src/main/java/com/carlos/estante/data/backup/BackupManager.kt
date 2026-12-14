@@ -1,6 +1,8 @@
 package com.carlos.estante.data.backup
 
+import com.carlos.estante.data.local.entity.BookCharacterEntity
 import com.carlos.estante.data.local.entity.BookWithHistory
+import com.carlos.estante.data.local.entity.CharacterRelationEntity
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -24,12 +26,19 @@ class BackupManager {
     fun buildBackup(
         booksWithHistory: List<BookWithHistory>,
         annualGoal: Int,
-        exportedAt: Long = System.currentTimeMillis()
+        exportedAt: Long = System.currentTimeMillis(),
+        charactersByBook: Map<Long, List<BookCharacterEntity>> = emptyMap(),
+        relationsByBook: Map<Long, List<CharacterRelationEntity>> = emptyMap()
     ): EstanteBackup = EstanteBackup(
-        schemaVersion = 1,
+        schemaVersion = 2,
         exportedAt = exportedAt,
         annualReadingGoal = annualGoal,
-        books = booksWithHistory.map { it.toBackupBook() }
+        books = booksWithHistory.map { item ->
+            item.toBackupBook(
+                characters = charactersByBook[item.book.id].orEmpty(),
+                relations = relationsByBook[item.book.id].orEmpty()
+            )
+        }
     )
 
     fun serialize(backup: EstanteBackup): String = json.encodeToString(backup)
@@ -37,9 +46,17 @@ class BackupManager {
     fun exportToJson(
         booksWithHistory: List<BookWithHistory>,
         annualGoal: Int,
-        exportedAt: Long = System.currentTimeMillis()
+        exportedAt: Long = System.currentTimeMillis(),
+        charactersByBook: Map<Long, List<BookCharacterEntity>> = emptyMap(),
+        relationsByBook: Map<Long, List<CharacterRelationEntity>> = emptyMap()
     ): String {
-        val backup = buildBackup(booksWithHistory, annualGoal, exportedAt)
+        val backup = buildBackup(
+            booksWithHistory = booksWithHistory,
+            annualGoal = annualGoal,
+            exportedAt = exportedAt,
+            charactersByBook = charactersByBook,
+            relationsByBook = relationsByBook
+        )
         return serialize(backup)
     }
 
@@ -139,6 +156,17 @@ class BackupManager {
             }
             .sortedByDescending { it.recordedAt }
 
+        val mergedCharacters = (primary.characters + secondary.characters)
+            .distinctBy { it.name.trim().lowercase() }
+        val mergedRelations = (primary.characterRelations + secondary.characterRelations)
+            .distinctBy {
+                listOf(
+                    it.fromName.trim().lowercase(),
+                    it.toName.trim().lowercase(),
+                    it.label.trim().lowercase()
+                )
+            }
+
         return primary.copy(
             isbn = primary.isbn ?: secondary.isbn,
             publisher = primary.publisher ?: secondary.publisher,
@@ -163,7 +191,9 @@ class BackupManager {
             lentAt = primary.lentAt ?: secondary.lentAt,
             startedAt = primary.startedAt ?: secondary.startedAt,
             finishedAt = primary.finishedAt ?: secondary.finishedAt,
-            history = mergedHistory
+            history = mergedHistory,
+            characters = mergedCharacters,
+            characterRelations = mergedRelations
         )
     }
 }

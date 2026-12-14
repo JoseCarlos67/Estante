@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -99,10 +101,13 @@ fun BookDetailScreen(
     repository: BookRepository,
     onNavigateBack: () -> Unit,
     onEditBook: (Long) -> Unit,
-    onGeneratePost: (Long) -> Unit
+    onGeneratePost: (Long) -> Unit,
+    onOpenCharacterMap: (Long) -> Unit
 ) {
     val book by repository.observeBook(bookId).collectAsStateWithLifecycle(initialValue = null)
     val history by repository.observeHistoryForBook(bookId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val characterCount by repository.observeCharacterCount(bookId).collectAsStateWithLifecycle(initialValue = 0)
+    val relationCount by repository.observeRelationCount(bookId).collectAsStateWithLifecycle(initialValue = 0)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val ext = EstanteThemeColors.extended
@@ -564,6 +569,69 @@ fun BookDetailScreen(
                                 }
                             )
                         }
+                    }
+                }
+            }
+
+            // Mapa de Personagens e Relações card
+            item {
+                EditorialCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onOpenCharacterMap(currentBook.id) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AccountTree,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Mapa de personagens",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                val subtitle = if (characterCount > 0) {
+                                    "$characterCount ${if (characterCount == 1) "personagem" else "personagens"} · $relationCount ${if (relationCount == 1) "relação" else "relações"}"
+                                } else {
+                                    "Mapeie personagens, descrições e relações"
+                                }
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ext.mutedText
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Abrir mapa de personagens",
+                            tint = ext.mutedText
+                        )
                     }
                 }
             }

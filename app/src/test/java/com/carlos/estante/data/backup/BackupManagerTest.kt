@@ -1,11 +1,15 @@
 package com.carlos.estante.data.backup
 
+import com.carlos.estante.data.local.entity.BookCharacterEntity
 import com.carlos.estante.data.local.entity.BookEntity
 import com.carlos.estante.data.local.entity.BookWithHistory
+import com.carlos.estante.data.local.entity.CharacterRelationEntity
 import com.carlos.estante.data.local.entity.ReadingHistoryEntity
 import com.carlos.estante.data.local.model.BookFormat
+import com.carlos.estante.data.local.model.CharacterRole
 import com.carlos.estante.data.local.model.HistoryEntryType
 import com.carlos.estante.data.local.model.ReadingStatus
+import com.carlos.estante.data.local.model.RelationType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -208,5 +212,47 @@ class BackupManagerTest {
         assertEquals(0, result.addedFromRemoteCount)
         assertEquals(1, result.updatedFromRemoteCount)
         assertEquals(90, result.mergedBackup.books.first().currentPage)
+    }
+
+    @Test
+    fun `exportToJson and parseFromJson preserve characters and relations`() {
+        val manager = BackupManager()
+        val book = BookEntity(
+            id = 42,
+            title = "A Sociedade do Anel",
+            authors = "J.R.R. Tolkien",
+            isbn = "8595084750"
+        )
+        val characters = listOf(
+            BookCharacterEntity(id = 1, bookId = 42, name = "Frodo", alias = "Portador do Anel", role = CharacterRole.PROTAGONIST, posX = 0f, posY = 0f),
+            BookCharacterEntity(id = 2, bookId = 42, name = "Sam", description = "Melhor amigo de Frodo", role = CharacterRole.ALLY, posX = 200f, posY = 50f)
+        )
+        val relations = listOf(
+            CharacterRelationEntity(
+                id = 10,
+                bookId = 42,
+                fromCharacterId = 1,
+                toCharacterId = 2,
+                label = "melhor amigo",
+                relationType = RelationType.ALLY,
+                isDirected = false
+            )
+        )
+
+        val json = manager.exportToJson(
+            booksWithHistory = listOf(BookWithHistory(book, emptyList())),
+            annualGoal = 12,
+            charactersByBook = mapOf(42L to characters),
+            relationsByBook = mapOf(42L to relations)
+        )
+
+        val parsed = manager.parseFromJson(json).getOrThrow()
+        val savedBook = parsed.books.first()
+        assertEquals(2, savedBook.characters.size)
+        assertEquals("Portador do Anel", savedBook.characters.first { it.name == "Frodo" }.alias)
+        assertEquals(1, savedBook.characterRelations.size)
+        assertEquals("melhor amigo", savedBook.characterRelations.first().label)
+        assertEquals("Frodo", savedBook.characterRelations.first().fromName)
+        assertEquals("Sam", savedBook.characterRelations.first().toName)
     }
 }

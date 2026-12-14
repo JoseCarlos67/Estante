@@ -21,6 +21,7 @@ class EstanteApplication : Application(), ImageLoaderFactory {
     val bookRepository: BookRepository by lazy {
         BookRepository(
             bookDao = database.bookDao(),
+            characterDao = database.characterDao(),
             preferencesRepository = preferencesRepository
         )
     }
