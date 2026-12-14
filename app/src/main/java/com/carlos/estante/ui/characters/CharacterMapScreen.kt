@@ -145,6 +145,8 @@ fun CharacterMapScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val ext = EstanteThemeColors.extended
     val liveDragPositions = remember { mutableStateMapOf<Long, Offset>() }
+    var didAutoFit by remember { mutableStateOf(false) }
+    var pendingAutoFitAfterLayout by remember { mutableStateOf(false) }
 
     val importJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -159,6 +161,7 @@ fun CharacterMapScreen(
                     repository.importCharacterMapJson(bookId, rawJson).getOrThrow()
                 }.onSuccess { (addedChars, addedRels) ->
                     liveDragPositions.clear()
+                    didAutoFit = false
                     snackbarHostState.showSnackbar("Mapa importado: $addedChars personagens e $addedRels relações.")
                 }.onFailure { err ->
                     snackbarHostState.showSnackbar("Erro ao importar mapa: ${err.message}")
@@ -204,16 +207,6 @@ fun CharacterMapScreen(
     // Canvas pan/zoom state
     var scale by remember { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
-    var didAutoZoom by remember { mutableStateOf(false) }
-
-    LaunchedEffect(characters.size) {
-        if (!didAutoZoom && characters.isNotEmpty()) {
-            didAutoZoom = true
-            if (characters.size >= 7) {
-                scale = 0.72f
-            }
-        }
-    }
 
     val latestCharacters by rememberUpdatedState(characters)
 
@@ -333,10 +326,9 @@ fun CharacterMapScreen(
                         IconButton(
                             onClick = {
                                 scope.launch {
+                                    pendingAutoFitAfterLayout = true
                                     repository.autoLayoutCharacters(bookId)
                                     liveDragPositions.clear()
-                                    scale = if (characters.size >= 7) 0.72f else 1f
-                                    panOffset = Offset.Zero
                                     snackbarHostState.showSnackbar("Mapa reorganizado com repulsão")
                                 }
                             },
@@ -458,7 +450,33 @@ fun CharacterMapScreen(
                     val dpToPx = density.density
                     val centerX = with(density) { (maxWidth / 2).toPx() }
                     val centerY = with(density) { (maxHeight / 2).toPx() }
+                    val viewportWidthDp = maxWidth.value
+                    val viewportHeightDp = maxHeight.value
                     val dotColor = ext.cardBorder.copy(alpha = 0.45f)
+
+                    // Auto-fit all nodes cleanly into viewport on first load or after auto-layout updates positions
+                    LaunchedEffect(characters, viewportWidthDp, viewportHeightDp) {
+                        if (characters.isNotEmpty() && (!didAutoFit || pendingAutoFitAfterLayout)) {
+                            didAutoFit = true
+                            pendingAutoFitAfterLayout = false
+                            val minX = characters.minOf { it.posX } - 78f
+                            val maxX = characters.maxOf { it.posX } + 78f
+                            val minY = characters.minOf { it.posY } - 44f
+                            val maxY = characters.maxOf { it.posY } + 44f
+                            val spanW = (maxX - minX).coerceAtLeast(180f)
+                            val spanH = (maxY - minY).coerceAtLeast(120f)
+                            val availW = (viewportWidthDp - 24f).coerceAtLeast(200f)
+                            val availH = (viewportHeightDp - 56f).coerceAtLeast(200f)
+                            val fitScale = minOf(availW / spanW, availH / spanH).coerceIn(0.35f, 1.05f)
+                            val worldCenterX = (minX + maxX) / 2f
+                            val worldCenterY = (minY + maxY) / 2f
+                            scale = fitScale
+                            panOffset = Offset(
+                                x = -worldCenterX * dpToPx * fitScale,
+                                y = -worldCenterY * dpToPx * fitScale
+                            )
+                        }
+                    }
 
                     fun screenPos(ch: BookCharacterEntity): Offset {
                         val world = liveDragPositions[ch.id] ?: Offset(ch.posX, ch.posY)
@@ -570,8 +588,8 @@ fun CharacterMapScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
-                                    .widthIn(max = 120.dp)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .widthIn(max = 112.dp)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
                     }
@@ -581,8 +599,8 @@ fun CharacterMapScreen(
                         val pos = screenPos(character)
                         val isSelected = selectedCharacterId == character.id
                         val roleColor = character.role.accentColor()
-                        val nodeHalfW = with(density) { 64.dp.toPx() }
-                        val nodeHalfH = with(density) { 28.dp.toPx() }
+                        val nodeHalfW = with(density) { 62.dp.toPx() }
+                        val nodeHalfH = with(density) { 24.dp.toPx() }
 
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -603,7 +621,7 @@ fun CharacterMapScreen(
                                     scaleX = scale
                                     scaleY = scale
                                 }
-                                .widthIn(min = 112.dp, max = 148.dp)
+                                .widthIn(min = 104.dp, max = 138.dp)
                                 .pointerInput(character.id, scale, dpToPx) {
                                     detectDragGestures(
                                         onDragStart = {
@@ -649,7 +667,7 @@ fun CharacterMapScreen(
                                 }
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Row(
