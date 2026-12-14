@@ -66,6 +66,14 @@ Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack 
 ### App Desktop (Linux & Windows) — Editor de Mapa de Personagens
 O projeto inclui um aplicativo desktop para **Linux e Windows** em [desktop/](desktop/) para montar e editar árvores de personagens confortavelmente com mouse e teclado no PC, 100% compatível com o formato JSON do Android:
 
+<p align="center">
+  <img src="docs/screenshots/desktop-demo.gif" alt="Demonstração do Editor Desktop de Mapa de Personagens" width="760" />
+</p>
+
+| Visão Geral (Tema Escuro) | Inspetor de Personagem & Grupos | Editor de Relações (Tema Claro) |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/desktop-mapa.png" alt="Editor Desktop — Visão Geral" width="320" /> | <img src="docs/screenshots/desktop-inspetor.png" alt="Editor Desktop — Inspetor de Personagem" width="320" /> | <img src="docs/screenshots/desktop-claro.png" alt="Editor Desktop — Tema Claro e Relações" width="320" /> |
+
 - **Linux (GTK 4 + WebKit 6 nativo):**
   ```bash
   # Abrir o editor (ou passando um mapa .json já existente)
@@ -151,6 +159,15 @@ app/src/main/java/com/carlos/estante/
     ├── share/         # PostGeneratorScreen, PostImageRenderer e WrappedImageRenderer
     ├── stats/         # StatsScreen (meta anual, estatísticas, retrospectiva e atividade recente)
     └── theme/         # EstanteTheme (4 paletas Claro/Escuro) e AppIconManager
+
+desktop/
+├── estante_mapa.py          # App desktop cross-platform (GTK 4 no Linux; pywebview / Edge no Windows)
+├── estante-mapa             # Launcher Linux
+├── estante-mapa.bat         # Launcher Windows
+├── install-desktop.sh       # Instalador de atalho + ícone no Linux
+├── install-windows.ps1      # Instalador de atalhos + ícone (.ico) no Windows
+├── icons/                   # Ícones próprios (.svg, .png, .ico)
+└── ui/                      # Interface interativa do editor de grafos (HTML/CSS/JS)
 ```
 
 ---
