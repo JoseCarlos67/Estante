@@ -77,6 +77,13 @@ data class BackupCharacterRelation(
 )
 
 @Serializable
+data class CharacterMapExchange(
+    val bookTitle: String = "",
+    val characters: List<BackupCharacter> = emptyList(),
+    val relations: List<BackupCharacterRelation> = emptyList()
+)
+
+@Serializable
 data class BackupHistoryEntry(
     val recordedAt: Long,
     val pageNumber: Int? = null,

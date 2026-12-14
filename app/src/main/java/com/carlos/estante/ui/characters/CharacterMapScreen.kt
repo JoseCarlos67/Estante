@@ -1,5 +1,7 @@
 package com.carlos.estante.ui.characters
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -81,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,7 +100,9 @@ import com.carlos.estante.data.local.model.RelationType
 import com.carlos.estante.data.repository.BookRepository
 import com.carlos.estante.ui.components.EditorialCard
 import com.carlos.estante.ui.theme.EstanteThemeColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -131,9 +137,53 @@ fun CharacterMapScreen(
     val allBooks by repository.observeAllBooks().collectAsStateWithLifecycle(initialValue = emptyList())
     val charCountsByBook by repository.observeCharacterCountsByBook().collectAsStateWithLifecycle(initialValue = emptyMap())
 
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val ext = EstanteThemeColors.extended
+    val liveDragPositions = remember { mutableStateMapOf<Long, Offset>() }
+
+    val importJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val rawJson = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            ?: error("Não foi possível ler o arquivo")
+                    }
+                    repository.importCharacterMapJson(bookId, rawJson).getOrThrow()
+                }.onSuccess { (addedChars, addedRels) ->
+                    liveDragPositions.clear()
+                    snackbarHostState.showSnackbar("Mapa importado: $addedChars personagens e $addedRels relações.")
+                }.onFailure { err ->
+                    snackbarHostState.showSnackbar("Erro ao importar mapa: ${err.message}")
+                }
+            }
+        }
+    }
+
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val rawJson = repository.exportCharacterMapJson(bookId)
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { stream ->
+                            stream.write(rawJson.toByteArray(Charsets.UTF_8))
+                        } ?: error("Não foi possível gravar o arquivo")
+                    }
+                }.onSuccess {
+                    snackbarHostState.showSnackbar("Mapa de personagens exportado!")
+                }.onFailure { err ->
+                    snackbarHostState.showSnackbar("Erro ao exportar mapa: ${err.message}")
+                }
+            }
+        }
+    }
 
     var activeTab by remember { mutableIntStateOf(0) } // 0 = Mapa, 1 = Lista
     var selectedCharacterId by remember { mutableStateOf<Long?>(null) }
@@ -151,7 +201,6 @@ fun CharacterMapScreen(
     // Canvas pan/zoom state
     var scale by remember { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
-    val liveDragPositions = remember { mutableStateMapOf<Long, Offset>() }
 
     val importableBooks = remember(allBooks, charCountsByBook, bookId) {
         allBooks.filter { it.id != bookId && (charCountsByBook[it.id] ?: 0) > 0 }
@@ -234,16 +283,34 @@ fun CharacterMapScreen(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (importableBooks.isNotEmpty()) {
+                    IconButton(
+                        onClick = { showImportDialog = true },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = "Importar mapa",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (characters.isNotEmpty()) {
                         IconButton(
-                            onClick = { showImportDialog = true },
+                            onClick = {
+                                val slug = (book?.title ?: "mapa")
+                                    .lowercase()
+                                    .replace(Regex("[^a-z0-9]+"), "-")
+                                    .trim('-')
+                                    .ifBlank { "mapa" }
+                                exportJsonLauncher.launch("mapa-$slug.json")
+                            },
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Download,
-                                contentDescription = "Importar de outro livro",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
+                                imageVector = Icons.Filled.Upload,
+                                contentDescription = "Exportar mapa JSON",
+                                tint = ext.mutedText,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -343,17 +410,15 @@ fun CharacterMapScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Adicionar primeiro personagem")
                     }
-                    if (importableBooks.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = { showImportDialog = true },
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, ext.cardBorder)
-                        ) {
-                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Importar de outro livro da estante")
-                        }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { showImportDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ext.cardBorder)
+                    ) {
+                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Importar mapa (JSON ou outro livro)")
                     }
                 }
             } else if (activeTab == 0) {
@@ -1029,12 +1094,16 @@ fun CharacterMapScreen(
         )
     }
 
-    // Import Characters from Another Book Dialog
+    // Import Characters Dialog (JSON file or Another Book)
     if (showImportDialog) {
         ImportCharactersDialog(
             books = importableBooks,
             charCountsByBook = charCountsByBook,
             onDismiss = { showImportDialog = false },
+            onImportJsonFile = {
+                showImportDialog = false
+                importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
             onSelectSourceBook = { sourceBook ->
                 showImportDialog = false
                 scope.launch {
@@ -1429,6 +1498,7 @@ private fun ImportCharactersDialog(
     books: List<BookEntity>,
     charCountsByBook: Map<Long, Int>,
     onDismiss: () -> Unit,
+    onImportJsonFile: () -> Unit,
     onSelectSourceBook: (BookEntity) -> Unit
 ) {
     val ext = EstanteThemeColors.extended
@@ -1450,12 +1520,12 @@ private fun ImportCharactersDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Importar de outro livro",
+                            text = "Importar mapa",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Ideal para continuações e sagas — sem duplicar personagens já criados",
+                            text = "Importe de um arquivo JSON ou de outro livro sem duplicar personagens",
                             style = MaterialTheme.typography.labelSmall,
                             color = ext.mutedText
                         )
@@ -1465,48 +1535,68 @@ private fun ImportCharactersDialog(
                     }
                 }
 
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Button(
+                    onClick = onImportJsonFile,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
                 ) {
-                    items(books, key = { it.id }) { sourceBook ->
-                        val count = charCountsByBook[sourceBook.id] ?: 0
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = ext.softSurface,
-                            border = BorderStroke(1.dp, ext.cardBorder),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectSourceBook(sourceBook) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Escolher arquivo JSON", fontWeight = FontWeight.Bold)
+                }
+
+                if (books.isNotEmpty()) {
+                    HorizontalDivider(color = ext.cardBorder)
+                    Text(
+                        text = "Ou copiar de outro livro da estante",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ext.mutedText
+                    )
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 260.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(books, key = { it.id }) { sourceBook ->
+                            val count = charCountsByBook[sourceBook.id] ?: 0
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ext.softSurface,
+                                border = BorderStroke(1.dp, ext.cardBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelectSourceBook(sourceBook) }
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = sourceBook.title,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = sourceBook.authors,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ext.mutedText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = sourceBook.title,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = sourceBook.authors,
+                                        text = "$count ${if (count == 1) "personagem" else "personagens"}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = ext.mutedText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "$count ${if (count == 1) "personagem" else "personagens"}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
                             }
                         }
                     }

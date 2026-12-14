@@ -3,6 +3,7 @@ package com.carlos.estante.data.repository
 import com.carlos.estante.data.backup.BackupCharacter
 import com.carlos.estante.data.backup.BackupCharacterRelation
 import com.carlos.estante.data.backup.BackupManager
+import com.carlos.estante.data.backup.CharacterMapExchange
 import com.carlos.estante.data.backup.CsvImportSummary
 import com.carlos.estante.data.backup.SkoobCsvImporter
 import com.carlos.estante.data.backup.toBackupBook
@@ -923,6 +924,73 @@ class BookRepository(
             touchBookUpdatedAt(targetBookId)
         }
         return addedChars to addedRels
+    }
+
+    suspend fun exportCharacterMapJson(bookId: Long): String {
+        val book = bookDao.getBookById(bookId)
+        val chars = characterDao.getCharactersForBookOnce(bookId)
+        val rels = characterDao.getRelationsForBookOnce(bookId)
+        val nameById = chars.associate { it.id to it.name }
+        val payload = CharacterMapExchange(
+            bookTitle = book?.title.orEmpty(),
+            characters = chars.map {
+                BackupCharacter(
+                    name = it.name,
+                    alias = it.alias,
+                    description = it.description,
+                    role = it.role,
+                    posX = it.posX,
+                    posY = it.posY,
+                    createdAt = it.createdAt,
+                    updatedAt = it.updatedAt
+                )
+            },
+            relations = rels.mapNotNull { rel ->
+                val from = nameById[rel.fromCharacterId] ?: return@mapNotNull null
+                val to = nameById[rel.toCharacterId] ?: return@mapNotNull null
+                BackupCharacterRelation(
+                    fromName = from,
+                    toName = to,
+                    label = rel.label,
+                    relationType = rel.relationType,
+                    isDirected = rel.isDirected,
+                    createdAt = rel.createdAt
+                )
+            }
+        )
+        val json = kotlinx.serialization.json.Json {
+            prettyPrint = true
+            encodeDefaults = true
+        }
+        return json.encodeToString(CharacterMapExchange.serializer(), payload)
+    }
+
+    suspend fun importCharacterMapJson(bookId: Long, rawJson: String): Result<Pair<Int, Int>> {
+        return runCatching {
+            val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+            val payload = json.decodeFromString(CharacterMapExchange.serializer(), rawJson)
+            require(payload.characters.isNotEmpty()) { "O arquivo JSON não contém personagens." }
+
+            val beforeChars = characterDao.getCharactersForBookOnce(bookId).size
+            val beforeRels = characterDao.getRelationsForBookOnce(bookId).size
+
+            characterDao.runInTransaction {
+                mergeBackupCharactersIntoBook(
+                    bookId = bookId,
+                    backupCharacters = payload.characters,
+                    backupRelations = payload.relations
+                )
+            }
+
+            val afterChars = characterDao.getCharactersForBookOnce(bookId).size
+            val afterRels = characterDao.getRelationsForBookOnce(bookId).size
+            val addedChars = (afterChars - beforeChars).coerceAtLeast(0)
+            val addedRels = (afterRels - beforeRels).coerceAtLeast(0)
+            if (addedChars > 0 || addedRels > 0) {
+                touchBookUpdatedAt(bookId)
+            }
+            addedChars to addedRels
+        }
     }
 
     private fun computeSpawnPosition(existingCount: Int): Pair<Float, Float> {
