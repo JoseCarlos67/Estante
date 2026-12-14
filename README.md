@@ -5,7 +5,21 @@
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4.svg)](https://developer.android.com/jetpack/compose)
 [![Android](https://img.shields.io/badge/Android-API%2026%2B-3DDC84.svg)](https://developer.android.com/)
 
-Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack Compose**, para organizar sua biblioteca pessoal de forma rápida, bonita e **offline-first** — com suporte a livros físicos, Kindle, celular e audiobooks, importação do Skoob/Goodreads e sincronização opcional na sua própria conta do **Google Drive**.
+Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack Compose**, para organizar sua biblioteca pessoal de forma rápida, bonita e **offline-first** — com suporte a livros físicos, Kindle, celular e audiobooks, **mapa interativo de personagens e relações**, importação do Skoob/Goodreads e sincronização opcional na sua própria conta do **Google Drive**.
+
+---
+
+## Prévia do Aplicativo
+
+<p align="center">
+  <img src="docs/screenshots/demo.gif" alt="Demonstração do Estante" width="240" />
+</p>
+
+### Galeria de Telas
+
+| Minha Estante | Detalhes da Edição | Mapa de Personagens | Histórico & Estatísticas | Configurações |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/estante.png" alt="Minha Estante" width="180" /> | <img src="docs/screenshots/detalhes.png" alt="Detalhes da Edição" width="180" /> | <img src="docs/screenshots/mapa-personagens.png" alt="Mapa de Personagens" width="180" /> | <img src="docs/screenshots/historico.png" alt="Histórico e Estatísticas" width="180" /> | <img src="docs/screenshots/configuracoes.png" alt="Configurações" width="180" /> |
 
 ---
 
@@ -29,25 +43,31 @@ Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack 
 - **Histórico e Notas separados**: abas independentes para **`Histórico`** (linha do tempo de progresso e marcos) e **`Notas`** (citações e reflexões com página de referência opcional), permitindo anotar tanto de forma avulsa quanto no momento de registrar um progresso.
 - **Meias estrelas (0,5 a 5,0) e Releituras**: avalie com precisão de meia estrela e inicie **releituras** preservando todo o histórico anterior.
 - **Favoritos, Posse, Tags e Empréstimos**: marque livros favoritos (❤️), indique se possui na estante (*Tenho na estante*), organize com **tags personalizadas** e controle **empréstimos** com nome, data e registro rápido de devolução.
-- **Mapa de Personagens e Relações**: grafo interativo com física de repulsão em tempo real, auto-organização, enquadramento automático, pan & zoom + modo lista com busca; suporta **10 grupos/papéis padrão**, **grupos personalizados com cor própria por livro**, relações direcionadas ou mútuas, **importação entre livros de uma mesma saga**, **importação/exportação em JSON** e sincronização completa no backup.
+
+### Mapa de Personagens e Relações
+- **Grafo interativo com física de repulsão**: arraste personagens livremente com repulsão automática em tempo real entre nós vizinhos, pan & zoom proporcional, **auto-organização por forças** e enquadramento automático na tela.
+- **Modo Lista com busca**: busque rapidamente por nome, apelido, descrição ou grupo/papel.
+- **10 grupos padrão + grupos personalizados por livro**: classifique personagens entre *Protagonista*, *Antagonista*, *Aliado*, *Família*, *Mentor*, *Romance*, *Rival*, *Histórico / Filósofo*, *Facção / Grupo* e *Secundário*, ou crie **grupos personalizados com cor própria** exclusivos para cada livro.
+- **Relações direcionadas ou mútuas**: conecte personagens com rótulos livres e cores por tipo (*Família*, *Romance*, *Aliado*, *Conflito*, *Outro*).
+- **Reuso e compartilhamento**: importe personagens de outro livro da mesma saga, exporte/importe mapas individuais em **JSON** e sincronize tudo automaticamente no backup.
 
 ### Compartilhamento para Redes Sociais e Retrospectiva Anual
 - **Gerador de Posts / Templates**: crie imagens em alta resolução no formato **Story (1080×1920)** ou **Miniatura (1080×540)** com prévia ao vivo, fundo com capa desfocada / cor sólida / **PNG transparente**, avaliação com meias estrelas, progresso e card de nota/citação.
 - **Retrospectiva Anual ("Wrapped")**: gere e compartilhe um card PNG vertical (`1080×1920`) com o resumo do seu ano literário (livros lidos, páginas, horas de audiobook, nota média, ritmo diário, capas dos destaques e autores mais lidos).
 
-### Estatísticas, Temas, CSV e Backup
-- **Histórico & Estatísticas**: meta anual editável, métricas do ano e totais, gráfico mensal de leituras (com destaque para o mês atual), ritmo diário (`págs/dia`), média mensal, sequência de dias lendo (*streak*), top autores e top editoras.
-- **4 paletas de cores (Claro e Escuro) + Ícone dinâmico**: *Tinta & Índigo*, *Esmeralda*, *Ametista* e *Âmbar & Carvão* — o ícone do app muda automaticamente para combinar com a paleta escolhida.
-- **Importar e Exportar CSV (Skoob / Goodreads)**: importe sua estante do Skoob ou Goodreads sem duplicar livros existentes (importando inclusive favoritos, posse e notas com meia estrela), com busca paralela automática de capas e número de páginas, ou exporte todo seu acervo para planilhas.
-- **Backup no Google Drive + Backup local (JSON)**:
-  - Sincronização segura na pasta privada (`appDataFolder`) da sua conta Google com **Backup automático** e mesclagem inteligente sem sobrescrever alterações remotas nem perder a tela aberta.
-  - Exportação e importação local em arquivo `.json`.
+### Estatísticas, Configurações, CSV e Backup
+- **Histórico & Estatísticas**: meta anual editável, métricas do ano e totais, gráfico mensal de leituras (com destaque para o mês atual), ritmo diário (`págs/dia`), média mensal, sequência de dias lendo (*streak*), top autores, top editoras e atividade recente.
+- **Tela dedicada de Configurações**:
+  - **Aparência**: seletor de modo (**Claro / Escuro / Sistema**) e **4 paletas de cores** (*Tinta & Índigo*, *Esmeralda*, *Ametista* e *Âmbar & Carvão*) com tema escuro de alto contraste e **ícone dinâmico do app**.
+  - **Backup no Google Drive**: sincronização segura na pasta privada (`appDataFolder`) da sua conta Google com **Backup automático** e mesclagem inteligente sem sobrescrever alterações remotas (incluindo livros, histórico, notas e mapas de personagens).
+  - **Importar / Exportar CSV (Skoob / Goodreads)**: importe sua estante sem duplicar livros existentes (com busca paralela automática de capas e páginas) ou exporte todo seu acervo para planilhas.
+  - **Backup local em JSON**: exportação e restauração completa em arquivo `.json`.
 
 ---
 
 ## Tecnologias Utilizadas
 
-- **Linguagem & UI**: Kotlin 2.0, Jetpack Compose, Material 3, Navigation Compose
+- **Linguagem & UI**: Kotlin 2.0, Jetpack Compose, Material 3 (`Icons.Rounded`), Navigation Compose
 - **Persistência local**: Room (SQLite com migrações `v1 → v2 → v3 → v4 → v5`), DataStore Preferences
 - **Câmera & Código de barras**: CameraX + Google ML Kit Barcode Scanning
 - **Rede & Imagens**: OkHttp (pool HTTP compartilhado), Kotlinx Serialization, Coil (cache offline persistente)
