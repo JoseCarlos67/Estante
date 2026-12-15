@@ -591,6 +591,16 @@ fun SettingsScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (!driveAccountEmail.isNullOrBlank()) {
+                                        Text(
+                                            text = driveAccountEmail!!,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ext.tealAccent,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.width(8.dp))

@@ -77,6 +77,11 @@ class AutoDriveBackupCoordinator(
 
     private suspend fun pullLatestFromDriveSilently() {
         val token = fetchSilentAccessToken() ?: return
+        if (repository.getDriveAccountEmail().isNullOrBlank()) {
+            driveBackupClient.fetchAccountEmail(token)?.takeIf { it.isNotBlank() }?.let { email ->
+                repository.setDriveAccountEmail(email)
+            }
+        }
         val remoteResult = driveBackupClient.downloadBackupIfExists(token).getOrNull() ?: return
         val remoteContent = remoteResult.content ?: return
         isApplyingRemotePull = true
