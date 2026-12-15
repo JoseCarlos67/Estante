@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
-DRIVE_BACKUP_FILENAME = "estante_backup.json"
+DRIVE_BACKUP_FILENAME = "estante-backup.json"
 OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
 DRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files"
