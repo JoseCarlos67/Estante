@@ -1035,11 +1035,13 @@ class BookRepository(
     ) {
         if (backupCharacters.isEmpty()) return
         val existingChars = characterDao.getCharactersForBookOnce(bookId)
+        val existingByName = existingChars.associateBy { it.name.trim().lowercase() }
         val idByName = existingChars.associate { it.name.trim().lowercase() to it.id }.toMutableMap()
 
         backupCharacters.forEach { ch ->
             val norm = ch.name.trim().lowercase()
-            if (norm !in idByName) {
+            val existing = existingByName[norm]
+            if (existing == null) {
                 val newId = characterDao.insertCharacter(
                     BookCharacterEntity(
                         bookId = bookId,
@@ -1056,6 +1058,19 @@ class BookRepository(
                     )
                 )
                 idByName[norm] = newId
+            } else if (ch.updatedAt > existing.updatedAt) {
+                characterDao.updateCharacter(
+                    existing.copy(
+                        alias = ch.alias,
+                        description = ch.description,
+                        role = ch.role,
+                        customGroup = ch.customGroup,
+                        customColorHex = ch.customColorHex,
+                        posX = ch.posX,
+                        posY = ch.posY,
+                        updatedAt = ch.updatedAt
+                    )
+                )
             }
         }
 

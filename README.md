@@ -95,7 +95,7 @@ O projeto inclui um aplicativo desktop para **Linux e Windows** em [desktop/](de
   powershell -ExecutionPolicy Bypass -File .\desktop\install-windows.ps1
   ```
 
-Inclui ícone próprio (`.svg`, `.png` e `.ico`), a mesma física de repulsão do Android, os 10 grupos padrão + grupos personalizados por livro, exportação em **JSON** e **PNG**, além de envio em 1 clique direto para a pasta **Downloads** do celular conectado via USB (`ADB`).
+Inclui ícone próprio (`.svg`, `.png` e `.ico`), **sincronização automática bidirecional com o Google Drive** (mesmo arquivo `estante_backup.json` do Android, com seletor de livros da sua estante e salvamento automático a cada 3s), a mesma física de repulsão do Android, os 10 grupos padrão + grupos personalizados por livro, exportação em **JSON** e **PNG**, além de envio em 1 clique direto para a pasta **Downloads** do celular conectado via USB (`ADB`).
 
 ---
 
@@ -132,7 +132,8 @@ Inclui ícone próprio (`.svg`, `.png` e `.ico`), a mesma física de repulsão d
 Para habilitar o backup na nuvem em uma nova assinatura/projeto:
 1. Crie um projeto no [Google Cloud Console](https://console.cloud.google.com/) e ative a **Google Drive API**.
 2. Em **Google Auth Platform → Tela de permissão OAuth**, adicione o escopo `https://www.googleapis.com/auth/drive.appdata`.
-3. Em **Clientes → Criar cliente → Android**, cadastre o pacote `com.carlos.estante` e o **SHA-1** do seu certificado de assinatura.
+3. **Para o Android:** em **Clientes → Criar cliente → Android**, cadastre o pacote `com.carlos.estante` e o **SHA-1** do seu certificado de assinatura.
+4. **Para o App Desktop (Windows/Linux):** no **mesmo projeto** do Google Cloud, crie outro cliente em **Clientes → Criar cliente → App para computador (Desktop app)**, baixe o `client_secret.json` e selecione-o no botão **Google Drive** dentro do editor desktop. Como ambos os clientes pertencem ao mesmo projeto, eles compartilham automaticamente o mesmo arquivo `estante_backup.json` na pasta privada `appDataFolder`.
 
 ---
 
@@ -162,6 +163,7 @@ app/src/main/java/com/carlos/estante/
 
 desktop/
 ├── estante_mapa.py          # App desktop cross-platform (GTK 4 no Linux; pywebview / Edge no Windows)
+├── drive_sync.py            # Cliente OAuth 2.0 PKCE + Google Drive REST v3 (zero dependências extras)
 ├── estante-mapa             # Launcher Linux
 ├── estante-mapa.bat         # Launcher Windows
 ├── install-desktop.sh       # Instalador de atalho + ícone no Linux

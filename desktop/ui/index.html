@@ -19,13 +19,16 @@
         </div>
         <div class="title-block">
           <span class="app-kicker">ESTANTE · MAPA DE PERSONAGENS</span>
-          <input
-            id="bookTitleInput"
-            type="text"
-            class="book-title-input"
-            placeholder="Título do livro..."
-            value="Novo Mapa"
-          />
+          <div class="title-row">
+            <input
+              id="bookTitleInput"
+              type="text"
+              class="book-title-input"
+              placeholder="Título do livro..."
+              value="Novo Mapa"
+            />
+            <select id="driveBookSelect" class="drive-book-select hidden" title="Escolher livro sincronizado do Google Drive"></select>
+          </div>
         </div>
       </div>
 
@@ -44,17 +47,21 @@
           Enquadrar
         </button>
         <div class="divider-v"></div>
+        <button id="btnDrive" class="btn btn-drive" title="Sincronizar automaticamente com o Google Drive do Estante">
+          <span id="driveDot" class="drive-dot"></span>
+          <span id="driveBtnLabel">Google Drive</span>
+        </button>
         <button id="btnImportJson" class="btn btn-ghost" title="Importar arquivo .json do Estante">
-          Importar JSON
+          Importar
         </button>
         <button id="btnExportJson" class="btn btn-ghost" title="Exportar .json compatível com o Estante Android">
-          Exportar JSON
+          Exportar
         </button>
         <button id="btnExportPng" class="btn btn-ghost" title="Salvar imagem PNG do mapa">
           PNG
         </button>
         <button id="btnPushAdb" class="btn btn-outline-primary" title="Enviar JSON direto para a pasta Downloads do celular via USB">
-          Enviar p/ Celular
+          USB
         </button>
         <button id="btnTheme" class="btn btn-icon" title="Alternar tema Claro/Escuro">◐</button>
       </div>
@@ -208,8 +215,63 @@
     </div>
   </div>
 
-  <!-- Hidden file input fallback when running in a regular browser -->
+  <!-- Google Drive Sync Modal -->
+  <div id="driveModalBackdrop" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="panel-header">
+        <h3>Sincronização com Google Drive</h3>
+        <button id="btnCloseDriveModal" class="btn btn-icon btn-sm" title="Fechar">✕</button>
+      </div>
+      <p class="muted" style="font-size:12px">
+        Conecta diretamente ao mesmo arquivo <code>estante_backup.json</code> usado pelo Estante Android (<code>appDataFolder</code>).
+      </p>
+
+      <div id="driveDisconnectedView" class="drive-section">
+        <div class="drive-step">
+          <div>
+            <strong>1. Credencial OAuth (uma única vez)</strong>
+            <small id="secretStatusText">Selecione o <code>client_secret.json</code> (Desktop app) do mesmo projeto Google Cloud do Estante Android.</small>
+          </div>
+          <button id="btnPickSecret" class="btn btn-secondary btn-sm">Escolher JSON</button>
+        </div>
+
+        <div class="drive-step">
+          <div>
+            <strong>2. Conectar conta Google</strong>
+            <small>Abre o login no navegador e sincroniza seus livros automaticamente.</small>
+          </div>
+          <button id="btnDriveSignIn" class="btn btn-primary btn-sm">Entrar com Google</button>
+        </div>
+      </div>
+
+      <div id="driveConnectedView" class="drive-section hidden">
+        <div class="drive-account-box">
+          <div>
+            <strong id="driveEmailLabel">Conta conectada</strong>
+            <small id="driveLastSyncLabel" class="muted">Aguardando sincronização...</small>
+          </div>
+          <button id="btnDriveSignOut" class="btn btn-danger btn-sm">Desconectar</button>
+        </div>
+
+        <label class="switch-row">
+          <div>
+            <strong>Sincronização automática</strong>
+            <small>Salva alterações no Drive automaticamente após 3 segundos</small>
+          </div>
+          <input id="chkDriveAutoSync" type="checkbox" checked />
+        </label>
+
+        <div class="drive-actions-row">
+          <button id="btnDrivePull" class="btn btn-secondary" style="flex:1">Atualizar do Drive</button>
+          <button id="btnDrivePushNow" class="btn btn-primary" style="flex:1">Salvar no Drive agora</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden file inputs fallback when running in local HTTP / browser mode -->
   <input id="browserFileInput" type="file" accept=".json,application/json" style="display:none" />
+  <input id="browserSecretInput" type="file" accept=".json,application/json" style="display:none" />
 
   <div id="toast" class="toast hidden"></div>
 

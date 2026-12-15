@@ -2,7 +2,8 @@
 """
 Estante — Mapa de Personagens (Linux & Windows Desktop Studio)
 Cross-platform desktop application for creating and editing
-100% Android-compatible Estante character relationship maps.
+100% Android-compatible Estante character relationship maps,
+with bidirectional Google Drive auto-sync.
 
 Backends (selected automatically):
 1. Linux: Native GTK 4 + WebKit 6.0
@@ -13,7 +14,6 @@ Backends (selected automatically):
 import base64
 import http.server
 import json
-import os
 import platform
 import re
 import shutil
@@ -24,6 +24,8 @@ import tempfile
 import threading
 import webbrowser
 from pathlib import Path
+
+from drive_sync import EstanteDriveSync
 
 APP_ID = "com.carlos.estante.mapa"
 APP_TITLE = "Estante — Mapa de Personagens"
@@ -85,7 +87,7 @@ def push_json_via_adb(content: str, book_title: str) -> tuple[bool, str]:
 # ---------------------------------------------------------------------------
 # Backend 1: Native Linux GTK 4 + WebKit 6.0
 # ---------------------------------------------------------------------------
-def run_gtk4(initial_file: Path | None) -> bool:
+def run_gtk4(initial_file: Path | None, drive: EstanteDriveSync) -> bool:
     try:
         import gi
 
@@ -98,7 +100,7 @@ def run_gtk4(initial_file: Path | None) -> bool:
     class EstanteMapaWindow(Gtk.ApplicationWindow):
         def __init__(self, app: Gtk.Application):
             super().__init__(application=app, title=APP_TITLE)
-            self.set_default_size(1280, 820)
+            self.set_default_size(1320, 840)
             self.set_icon_name("estante-mapa")
             self.initial_file = initial_file
             self.current_file_path: Path | None = initial_file
@@ -118,19 +120,27 @@ def run_gtk4(initial_file: Path | None) -> bool:
             self.webview.load_uri(UI_INDEX.as_uri())
 
         def _on_load_changed(self, _webview, load_event):
-            if load_event == WebKit.LoadEvent.FINISHED and self.initial_file:
-                path = self.initial_file
-                self.initial_file = None
-                if path.is_file():
-                    try:
-                        raw = path.read_text(encoding="utf-8")
-                        self._call_js("window.onNativeJsonLoaded", raw, path.name)
-                    except Exception as exc:
-                        self._call_js("window.onNativeToast", f"Erro ao abrir arquivo: {exc}", True)
+            if load_event == WebKit.LoadEvent.FINISHED:
+                self._call_js("window.onNativeDriveResponse", "status", drive.get_status())
+                if self.initial_file:
+                    path = self.initial_file
+                    self.initial_file = None
+                    if path.is_file():
+                        try:
+                            raw = path.read_text(encoding="utf-8")
+                            self._call_js("window.onNativeJsonLoaded", raw, path.name)
+                        except Exception as exc:
+                            self._call_js("window.onNativeToast", f"Erro ao abrir arquivo: {exc}", True)
 
         def _call_js(self, fn_name: str, *args):
             serialized = ", ".join(json.dumps(arg, ensure_ascii=False) for arg in args)
             self.webview.evaluate_javascript(f"{fn_name}({serialized});", -1, None, None, None, None, None)
+
+        def _call_js_threadsafe(self, fn_name: str, *args):
+            GLib.idle_add(lambda: (self._call_js(fn_name, *args), False)[1])
+
+        def _run_bg(self, fn):
+            threading.Thread(target=fn, daemon=True).start()
 
         def _on_js_message(self, _manager, js_result):
             try:
@@ -147,8 +157,71 @@ def run_gtk4(initial_file: Path | None) -> bool:
             elif action == "save_png":
                 self._save_png_dialog(payload.get("dataUrl", ""), payload.get("bookTitle", "mapa"))
             elif action == "push_adb":
-                ok, msg = push_json_via_adb(payload.get("content", "{}"), payload.get("bookTitle", "mapa"))
-                self._call_js("window.onNativeToast", msg, not ok)
+                self._run_bg(
+                    lambda: (
+                        lambda res: self._call_js_threadsafe("window.onNativeToast", res[1], not res[0])
+                    )(push_json_via_adb(payload.get("content", "{}"), payload.get("bookTitle", "mapa")))
+                )
+            elif action == "drive_status":
+                self._call_js("window.onNativeDriveResponse", "status", drive.get_status())
+            elif action == "drive_pick_secret":
+                self._pick_client_secret_dialog()
+            elif action == "drive_sign_in":
+                def work():
+                    ok, msg, st = drive.sign_in()
+                    self._call_js_threadsafe(
+                        "window.onNativeDriveResponse",
+                        "sign_in",
+                        {"ok": ok, "message": msg, "status": st},
+                    )
+                self._run_bg(work)
+            elif action == "drive_sign_out":
+                st = drive.sign_out()
+                self._call_js("window.onNativeDriveResponse", "sign_out", {"ok": True, "status": st})
+            elif action == "drive_fetch_books":
+                def work():
+                    res = drive.fetch_books()
+                    self._call_js_threadsafe("window.onNativeDriveResponse", "fetch_books", res)
+                self._run_bg(work)
+            elif action == "drive_sync_book":
+                def work():
+                    res = drive.sync_book_map(
+                        target_book_key=payload.get("bookKey", ""),
+                        book_title=payload.get("bookTitle", ""),
+                        characters=payload.get("characters", []),
+                        relations=payload.get("relations", []),
+                    )
+                    self._call_js_threadsafe("window.onNativeDriveResponse", "sync_book", res)
+                self._run_bg(work)
+
+        def _pick_client_secret_dialog(self):
+            dialog = Gtk.FileDialog()
+            dialog.set_title("Selecionar client_secret.json do Google Cloud")
+            json_filter = Gtk.FileFilter()
+            json_filter.set_name("JSON (*.json)")
+            json_filter.add_pattern("*.json")
+            filters = Gio.ListStore.new(Gtk.FileFilter)
+            filters.append(json_filter)
+            dialog.set_filters(filters)
+
+            def on_finish(dlg, res):
+                try:
+                    gfile = dlg.open_finish(res)
+                    if gfile is None:
+                        return
+                    raw = Path(gfile.get_path()).read_text(encoding="utf-8")
+                    ok, msg = drive.save_client_secret_content(raw)
+                    self._call_js(
+                        "window.onNativeDriveResponse",
+                        "pick_secret",
+                        {"ok": ok, "message": msg, "status": drive.get_status()},
+                    )
+                except GLib.Error:
+                    pass
+                except Exception as exc:
+                    self._call_js("window.onNativeToast", f"Erro ao ler credencial: {exc}", True)
+
+            dialog.open(self, None, on_finish)
 
         def _open_json_dialog(self):
             dialog = Gtk.FileDialog()
@@ -243,7 +316,7 @@ def run_gtk4(initial_file: Path | None) -> bool:
 # ---------------------------------------------------------------------------
 # Backend 2: Native Windows (or cross-platform) via pywebview (Edge WebView2)
 # ---------------------------------------------------------------------------
-def run_pywebview(initial_file: Path | None) -> bool:
+def run_pywebview(initial_file: Path | None, drive: EstanteDriveSync) -> bool:
     try:
         import webview  # type: ignore
     except Exception:
@@ -300,12 +373,43 @@ def run_pywebview(initial_file: Path | None) -> bool:
             ok, msg = push_json_via_adb(content, book_title)
             return {"ok": ok, "message": msg}
 
+        def drive_status(self):
+            return drive.get_status()
+
+        def drive_pick_secret(self):
+            win = window_ref["win"]
+            if not win:
+                return {"ok": False, "message": "Janela indisponível", "status": drive.get_status()}
+            result = win.create_file_dialog(
+                webview.OPEN_DIALOG,
+                allow_multiple=False,
+                file_types=("Google OAuth JSON (*.json)",),
+            )
+            if not result:
+                return {"ok": False, "cancelled": True, "status": drive.get_status()}
+            raw = Path(result[0]).read_text(encoding="utf-8")
+            ok, msg = drive.save_client_secret_content(raw)
+            return {"ok": ok, "message": msg, "status": drive.get_status()}
+
+        def drive_sign_in(self):
+            ok, msg, st = drive.sign_in()
+            return {"ok": ok, "message": msg, "status": st}
+
+        def drive_sign_out(self):
+            return {"ok": True, "status": drive.sign_out()}
+
+        def drive_fetch_books(self):
+            return drive.fetch_books()
+
+        def drive_sync_book(self, book_key: str, book_title: str, characters, relations):
+            return drive.sync_book_map(book_key, book_title, characters, relations)
+
     api = EstantePyWebViewApi()
     win = webview.create_window(
         APP_TITLE,
         url=UI_INDEX.as_uri(),
-        width=1280,
-        height=820,
+        width=1320,
+        height=840,
         js_api=api,
     )
     window_ref["win"] = win
@@ -326,13 +430,16 @@ def run_pywebview(initial_file: Path | None) -> bool:
 # ---------------------------------------------------------------------------
 # Backend 3: Zero-dependency Local HTTP + Edge/Chrome App Window (Windows/Any)
 # ---------------------------------------------------------------------------
-def run_local_web_fallback(initial_file: Path | None):
+def run_local_web_fallback(initial_file: Path | None, drive: EstanteDriveSync):
     initial_payload = None
     if initial_file and initial_file.is_file():
         initial_payload = {
             "name": initial_file.name,
             "content": initial_file.read_text(encoding="utf-8"),
         }
+
+    class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+        daemon_threads = True
 
     class EstanteHandler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
@@ -341,40 +448,66 @@ def run_local_web_fallback(initial_file: Path | None):
         def log_message(self, format, *args):
             pass
 
+        def _send_json(self, obj, code=200):
+            body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _read_json_body(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length).decode("utf-8") if length > 0 else ""
+            return json.loads(raw) if raw else {}
+
         def do_GET(self):
             if self.path == "/api/initial":
-                body = json.dumps(initial_payload or {}, ensure_ascii=False).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                self._send_json(initial_payload or {})
+                return
+            if self.path == "/api/drive/status":
+                self._send_json(drive.get_status())
+                return
+            if self.path == "/api/drive/books":
+                self._send_json(drive.fetch_books())
                 return
             super().do_GET()
 
         def do_POST(self):
+            data = self._read_json_body()
             if self.path == "/api/push-adb":
-                length = int(self.headers.get("Content-Length", "0"))
-                raw = self.rfile.read(length).decode("utf-8")
-                data = json.loads(raw) if raw else {}
                 ok, msg = push_json_via_adb(data.get("content", "{}"), data.get("bookTitle", "mapa"))
-                body = json.dumps({"ok": ok, "message": msg}, ensure_ascii=False).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                self._send_json({"ok": ok, "message": msg})
+                return
+            if self.path == "/api/drive/secret":
+                ok, msg = drive.save_client_secret_content(data.get("content", ""))
+                self._send_json({"ok": ok, "message": msg, "status": drive.get_status()})
+                return
+            if self.path == "/api/drive/signin":
+                ok, msg, st = drive.sign_in()
+                self._send_json({"ok": ok, "message": msg, "status": st})
+                return
+            if self.path == "/api/drive/signout":
+                self._send_json({"ok": True, "status": drive.sign_out()})
+                return
+            if self.path == "/api/drive/sync":
+                res = drive.sync_book_map(
+                    target_book_key=data.get("bookKey", ""),
+                    book_title=data.get("bookTitle", ""),
+                    characters=data.get("characters", []),
+                    relations=data.get("relations", []),
+                )
+                self._send_json(res)
                 return
             self.send_error(404)
 
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), EstanteHandler)
+    httpd = ThreadedTCPServer(("127.0.0.1", 0), EstanteHandler)
     port = httpd.server_address[1]
     url = f"http://127.0.0.1:{port}/ui/index.html"
 
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
 
-    # Try opening in standalone app-window mode (Edge on Windows, Chromium/Chrome)
     launched = False
     candidates = []
     if platform.system() == "Windows":
@@ -391,7 +524,7 @@ def run_local_web_fallback(initial_file: Path | None):
     for browser in candidates:
         if browser and Path(browser).exists():
             try:
-                proc = subprocess.Popen([browser, f"--app={url}", "--window-size=1280,820"])
+                proc = subprocess.Popen([browser, f"--app={url}", "--window-size=1320,840"])
                 launched = True
                 proc.wait()
                 break
@@ -411,11 +544,12 @@ def run_local_web_fallback(initial_file: Path | None):
 
 def main():
     initial = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
-    if platform.system() == "Linux" and run_gtk4(initial):
+    drive = EstanteDriveSync()
+    if platform.system() == "Linux" and run_gtk4(initial, drive):
         return
-    if run_pywebview(initial):
+    if run_pywebview(initial, drive):
         return
-    run_local_web_fallback(initial)
+    run_local_web_fallback(initial, drive)
 
 
 if __name__ == "__main__":

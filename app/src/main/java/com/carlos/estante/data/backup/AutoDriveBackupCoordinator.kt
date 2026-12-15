@@ -26,6 +26,9 @@ class AutoDriveBackupCoordinator(
     private val repository: BookRepository,
     private val driveBackupClient: GoogleDriveBackupClient
 ) {
+    @Volatile
+    private var isApplyingRemotePull = false
+
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun observeAndSync() {
         repository.autoDriveBackupEnabled
@@ -34,6 +37,9 @@ class AutoDriveBackupCoordinator(
                 if (!enabled) {
                     emptyFlow()
                 } else {
+                    // Pull & merge latest remote changes (e.g., from Desktop app) on startup
+                    pullLatestFromDriveSilently()
+
                     combine(
                         repository.observeAllBooks(),
                         repository.observeRecentHistory(),
@@ -50,7 +56,9 @@ class AutoDriveBackupCoordinator(
                 }
             }
             .collectLatest {
+                if (isApplyingRemotePull) return@collectLatest
                 delay(DEBOUNCE_MILLIS)
+                if (isApplyingRemotePull) return@collectLatest
                 val token = fetchSilentAccessToken() ?: return@collectLatest
                 // Abort safely if Drive check/download fails (never risk overwriting remote backup)
                 val remoteResult = driveBackupClient.downloadBackupIfExists(token).getOrNull()
@@ -65,6 +73,19 @@ class AutoDriveBackupCoordinator(
                     repository.setLastDriveBackupAt(System.currentTimeMillis())
                 }
             }
+    }
+
+    private suspend fun pullLatestFromDriveSilently() {
+        val token = fetchSilentAccessToken() ?: return
+        val remoteResult = driveBackupClient.downloadBackupIfExists(token).getOrNull() ?: return
+        val remoteContent = remoteResult.content ?: return
+        isApplyingRemotePull = true
+        try {
+            repository.mergeWithRemoteAndPrepareUpload(remoteContent)
+        } finally {
+            delay(1_200L) // Let Room flows settle before re-enabling local change uploads
+            isApplyingRemotePull = false
+        }
     }
 
     private suspend fun fetchSilentAccessToken(): String? {
