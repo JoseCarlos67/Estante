@@ -10,13 +10,25 @@ Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack 
 
 ## Download Rápido
 
-Acesse a [**última Release no GitHub**](https://github.com/JoseCarlos67/Estante/releases/latest) para baixar os instaladores prontos (sem precisar compilar):
+Clique no botão correspondente abaixo para baixar a versão mais recente (sem precisar compilar):
 
-| Plataforma | Arquivo | Como usar |
-| :--- | :--- | :--- |
-| **Android (8.0+)** | **`Estante.apk`** | Baixe no celular e toque para instalar |
-| **Windows (10/11)** | **`Estante-Mapa.exe`** | Baixe e dê duplo clique — **não precisa instalar Python** *(se o Windows SmartScreen avisar na primeira execução, clique em "Mais informações → Executar assim mesmo")* |
-| **Linux** | Código em `desktop/` | Execute `./desktop/estante-mapa` (ou `./desktop/install-desktop.sh` para adicionar ao menu) |
+<p align="center">
+  <a href="https://github.com/JoseCarlos67/Estante/releases/latest/download/Estante.apk">
+    <img src="https://img.shields.io/badge/Baixe_aqui-Android_(Estante.apk)-22C55E?style=for-the-badge&logo=android&logoColor=white" alt="Baixe aqui — Android (Estante.apk)" />
+  </a>
+  &nbsp;
+  <a href="https://github.com/JoseCarlos67/Estante/releases/latest/download/Estante-Mapa.exe">
+    <img src="https://img.shields.io/badge/Baixe_aqui-Windows_(Estante--Mapa.exe)-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Baixe aqui — Windows (Estante-Mapa.exe)" />
+  </a>
+</p>
+
+| Plataforma | Download | Como usar |
+| :--- | :---: | :--- |
+| **Android (8.0+)** | [![Baixe aqui](https://img.shields.io/badge/Baixe_aqui-APK-22C55E?style=flat-square&logo=android&logoColor=white)](https://github.com/JoseCarlos67/Estante/releases/latest/download/Estante.apk) | Baixe no celular e toque para instalar |
+| **Windows (10/11)** | [![Baixe aqui](https://img.shields.io/badge/Baixe_aqui-EXE-0078D6?style=flat-square&logo=windows&logoColor=white)](https://github.com/JoseCarlos67/Estante/releases/latest/download/Estante-Mapa.exe) | Baixe e dê duplo clique — **não precisa instalar Python** *(se o Windows SmartScreen avisar na primeira execução, clique em "Mais informações → Executar assim mesmo")* |
+| **Linux** | [![Código](https://img.shields.io/badge/Ver_pasta-desktop/-4F46E5?style=flat-square&logo=linux&logoColor=white)](desktop/) | Execute `./desktop/estante-mapa` (ou `./desktop/install-desktop.sh` para adicionar ao menu) |
+
+*(Você também pode ver todas as versões e notas de lançamento na página de [**Releases**](https://github.com/JoseCarlos67/Estante/releases).)*
 
 ---
 
