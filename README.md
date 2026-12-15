@@ -83,17 +83,18 @@ O projeto inclui um aplicativo desktop para **Linux e Windows** em [desktop/](de
   # Instalar atalho com ícone no menu de aplicativos
   ./desktop/install-desktop.sh
   ```
-- **Windows (Python 3 — janela nativa via `pywebview` / WebView2 ou modo app do Edge/Chrome sem dependências):**
-  ```powershell
-  # Executar diretamente (ou dê duplo clique em desktop\estante-mapa.bat)
-  .\desktop\estante-mapa.bat
-
-  # Opcional: janela nativa WebView2
-  pip install -r desktop\requirements-windows.txt
-
-  # Opcional: criar atalhos com ícone (.ico) na Área de Trabalho e Menu Iniciar
-  powershell -ExecutionPolicy Bypass -File .\desktop\install-windows.ps1
-  ```
+- **Windows (fácil para qualquer usuário — sem precisar instalar Python):**
+  - **Forma mais fácil (`.exe` portátil):** baixe o `Estante-Mapa.exe` na página de **Releases** do GitHub e dê duplo clique — não precisa de Python nem de terminal!
+  - **Gerar o `Estante-Mapa.exe` no Windows (1 comando):**
+    ```powershell
+    powershell -ExecutionPolicy Bypass -File .\desktop\build-windows-exe.ps1
+    # Gera desktop\dist\Estante-Mapa.exe (executável único com ícone próprio, zero dependências para o usuário final)
+    ```
+  - **Rodar direto pelo código-fonte (`estante-mapa.bat`):** dê duplo clique em `desktop\estante-mapa.bat` (se o Python 3 não estiver instalado, o próprio launcher oferece a instalação automática em 1 clique via `winget`).
+  - **Criar atalhos com ícone na Área de Trabalho e Menu Iniciar:**
+    ```powershell
+    powershell -ExecutionPolicy Bypass -File .\desktop\install-windows.ps1
+    ```
 
 Inclui ícone próprio (`.svg`, `.png` e `.ico`), **sincronização automática bidirecional com o Google Drive** (mesmo arquivo `estante-backup.json` do Android, com seletor de livros da sua estante e salvamento automático a cada 3s), a mesma física de repulsão do Android, os 10 grupos padrão + grupos personalizados por livro, exportação em **JSON** e **PNG**, além de envio em 1 clique direto para a pasta **Downloads** do celular conectado via USB (`ADB`).
 
@@ -165,7 +166,8 @@ desktop/
 ├── estante_mapa.py          # App desktop cross-platform (GTK 4 no Linux; pywebview / Edge no Windows)
 ├── drive_sync.py            # Cliente OAuth 2.0 PKCE + Google Drive REST v3 (zero dependências extras)
 ├── estante-mapa             # Launcher Linux
-├── estante-mapa.bat         # Launcher Windows
+├── estante-mapa.bat         # Launcher Windows (detecta .exe ou oferece instalar Python via winget)
+├── build-windows-exe.ps1    # Gera Estante-Mapa.exe portátil para Windows (sem precisar de Python)
 ├── install-desktop.sh       # Instalador de atalho + ícone no Linux
 ├── install-windows.ps1      # Instalador de atalhos + ícone (.ico) no Windows
 ├── icons/                   # Ícones próprios (.svg, .png, .ico)

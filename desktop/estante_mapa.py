@@ -29,7 +29,8 @@ from drive_sync import EstanteDriveSync
 
 APP_ID = "com.carlos.estante.mapa"
 APP_TITLE = "Estante — Mapa de Personagens"
-BASE_DIR = Path(__file__).resolve().parent
+# Support both running from source and frozen PyInstaller (--onefile) .exe on Windows
+BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 UI_DIR = BASE_DIR / "ui"
 UI_INDEX = UI_DIR / "index.html"
 ICON_PNG = BASE_DIR / "icons" / "estante-mapa.png"

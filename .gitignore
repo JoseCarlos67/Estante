@@ -14,3 +14,7 @@ __pycache__/
 *.pyc
 client_secret*.json
 drive_token.json
+desktop/build/
+desktop/dist/
+desktop/.venv-build/
+desktop/*.spec
