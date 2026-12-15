@@ -1,11 +1,14 @@
 # Estante — Gerenciador Pessoal de Leituras (Android)
 
 [![Licença MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/JoseCarlos67/Estante?label=Download&color=22C55E)](https://github.com/JoseCarlos67/Estante/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF.svg)](https://kotlinlang.org/)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4.svg)](https://developer.android.com/jetpack/compose)
 [![Android](https://img.shields.io/badge/Android-API%2026%2B-3DDC84.svg)](https://developer.android.com/)
 
 Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack Compose**, para organizar sua biblioteca pessoal de forma rápida, bonita e **offline-first** — com suporte a livros físicos, Kindle, celular e audiobooks, **mapa interativo de personagens e relações**, importação do Skoob/Goodreads e sincronização opcional na sua própria conta do **Google Drive**.
+
+> **Downloads prontos (sem precisar compilar):** acesse a página de [**Releases**](https://github.com/JoseCarlos67/Estante/releases/latest) para baixar o **`Estante.apk`** (Android) e o **`Estante-Mapa.exe`** (Windows, sem precisar de Python).
 
 ---
 

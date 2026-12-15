@@ -1,0 +1,134 @@
+name: Release Estante (Android APK + Windows EXE)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag da versão (ex.: v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Estante.apk (Android)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode Release Keystore (if configured)
+        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/estante-release.keystore"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/estante-release.keystore" >> "$GITHUB_ENV"
+
+      - name: Run Unit Tests & Build Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease
+
+      - name: Upload Estante.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: app/build/outputs/apk/release/Estante.apk
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Estante-Mapa.exe (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyWebView & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install pywebview pyinstaller
+
+      - name: Build Estante-Mapa.exe
+        working-directory: desktop
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed `
+            --name "Estante-Mapa" `
+            --icon "icons\estante-mapa.ico" `
+            --add-data "ui;ui" `
+            --add-data "icons;icons" `
+            --hidden-import "drive_sync" `
+            estante_mapa.py
+
+      - name: Upload Estante-Mapa.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: desktop/dist/Estante-Mapa.exe
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-android, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Estante.apk
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets
+
+      - name: Download Estante-Mapa.exe
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-exe
+          path: release-assets
+
+      - name: Resolve Release Tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "name=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: "Estante ${{ steps.tag.outputs.name }}"
+          generate_release_notes: true
+          body: |
+            ### Downloads
+            - **Android:** baixe **`Estante.apk`** e instale no seu celular.
+            - **Windows (Editor de Mapa de Personagens):** baixe **`Estante-Mapa.exe`** e dê duplo clique (não precisa instalar Python!).
+          files: |
+            release-assets/Estante.apk
+            release-assets/Estante-Mapa.exe
