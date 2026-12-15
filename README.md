@@ -1,4 +1,4 @@
-# Estante — Gerenciador Pessoal de Leituras (Android)
+# Estante — Gerenciador Pessoal de Leituras (Android & Desktop)
 
 [![Licença MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/JoseCarlos67/Estante?label=Download&color=22C55E)](https://github.com/JoseCarlos67/Estante/releases/latest)
@@ -6,9 +6,17 @@
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4.svg)](https://developer.android.com/jetpack/compose)
 [![Android](https://img.shields.io/badge/Android-API%2026%2B-3DDC84.svg)](https://developer.android.com/)
 
-Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack Compose**, para organizar sua biblioteca pessoal de forma rápida, bonita e **offline-first** — com suporte a livros físicos, Kindle, celular e audiobooks, **mapa interativo de personagens e relações**, importação do Skoob/Goodreads e sincronização opcional na sua própria conta do **Google Drive**.
+Aplicativo Android nativo e **open source**, desenvolvido em **Kotlin + Jetpack Compose**, acompanhado de um **Editor Desktop (Windows & Linux)** para mapas de personagens — tudo **offline-first**, com suporte a livros físicos, Kindle, celular e audiobooks, importação do Skoob/Goodreads e sincronização automática bidirecional na sua própria conta do **Google Drive**.
 
-> **Downloads prontos (sem precisar compilar):** acesse a página de [**Releases**](https://github.com/JoseCarlos67/Estante/releases/latest) para baixar o **`Estante.apk`** (Android) e o **`Estante-Mapa.exe`** (Windows, sem precisar de Python).
+## Download Rápido
+
+Acesse a [**última Release no GitHub**](https://github.com/JoseCarlos67/Estante/releases/latest) para baixar os instaladores prontos (sem precisar compilar):
+
+| Plataforma | Arquivo | Como usar |
+| :--- | :--- | :--- |
+| **Android (8.0+)** | **`Estante.apk`** | Baixe no celular e toque para instalar |
+| **Windows (10/11)** | **`Estante-Mapa.exe`** | Baixe e dê duplo clique — **não precisa instalar Python** *(se o Windows SmartScreen avisar na primeira execução, clique em "Mais informações → Executar assim mesmo")* |
+| **Linux** | Código em `desktop/` | Execute `./desktop/estante-mapa` (ou `./desktop/install-desktop.sh` para adicionar ao menu) |
 
 ---
 
@@ -131,6 +139,14 @@ Inclui ícone próprio (`.svg`, `.png` e `.ico`), **sincronização automática 
 # Gerar APK de release otimizado (R8 + shrinkResources -> app/build/outputs/apk/release/Estante.apk)
 ./gradlew assembleRelease
 ```
+
+### Publicando Novas Versões (GitHub Releases)
+O repositório conta com um workflow automático em [`.github/workflows/release.yml`](.github/workflows/release.yml) que **só executa ao criar uma tag `v*`** (ou manualmente em *Actions → Run workflow*). Ele compila em paralelo o **`Estante.apk`** (Android) e o **`Estante-Mapa.exe`** (Windows) e publica os dois na página de Releases:
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+*(Opcional: cadastre os secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` e `KEY_PASSWORD` em **Settings → Secrets → Actions** para assinar o APK do CI com sua keystore própria.)*
 
 ### Configuração do Google Drive (opcional)
 Para habilitar o backup na nuvem em uma nova assinatura/projeto:
