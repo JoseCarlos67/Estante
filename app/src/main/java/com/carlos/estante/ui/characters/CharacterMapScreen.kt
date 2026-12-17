@@ -87,6 +87,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -510,15 +511,15 @@ fun CharacterMapScreen(
                         if (characters.isNotEmpty() && (!didAutoFit || pendingAutoFitAfterLayout)) {
                             didAutoFit = true
                             pendingAutoFitAfterLayout = false
-                            val minX = characters.minOf { it.posX } - 78f
-                            val maxX = characters.maxOf { it.posX } + 78f
-                            val minY = characters.minOf { it.posY } - 44f
-                            val maxY = characters.maxOf { it.posY } + 44f
+                            val minX = characters.minOf { it.posX } - 90f
+                            val maxX = characters.maxOf { it.posX } + 90f
+                            val minY = characters.minOf { it.posY } - 56f
+                            val maxY = characters.maxOf { it.posY } + 56f
                             val spanW = (maxX - minX).coerceAtLeast(180f)
                             val spanH = (maxY - minY).coerceAtLeast(120f)
                             val availW = (viewportWidthDp - 24f).coerceAtLeast(200f)
                             val availH = (viewportHeightDp - 56f).coerceAtLeast(200f)
-                            val fitScale = minOf(availW / spanW, availH / spanH).coerceIn(0.35f, 1.05f)
+                            val fitScale = minOf(availW / spanW, availH / spanH).coerceIn(0.22f, 1.1f)
                             val worldCenterX = (minX + maxX) / 2f
                             val worldCenterY = (minY + maxY) / 2f
                             scale = fitScale
@@ -656,11 +657,14 @@ fun CharacterMapScreen(
                                 if (isHighlighted) lineColor.copy(alpha = 0.7f) else ext.cardBorder.copy(alpha = 0.4f)
                             ),
                             modifier = Modifier
-                                .offset {
-                                    IntOffset(
-                                        x = (mid.x - 42.dp.toPx()).roundToInt(),
-                                        y = (mid.y - 12.dp.toPx()).roundToInt()
-                                    )
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    layout(placeable.width, placeable.height) {
+                                        placeable.placeRelative(
+                                            x = (mid.x - placeable.width / 2f).roundToInt(),
+                                            y = (mid.y - placeable.height / 2f).roundToInt()
+                                        )
+                                    }
                                 }
                                 .graphicsLayer {
                                     scaleX = scale
@@ -686,8 +690,6 @@ fun CharacterMapScreen(
                         val pos = screenPos(character)
                         val isSelected = selectedCharacterId == character.id
                         val roleColor = character.displayAccentColor()
-                        val nodeHalfW = with(density) { 62.dp.toPx() }
-                        val nodeHalfH = with(density) { 24.dp.toPx() }
 
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -698,11 +700,14 @@ fun CharacterMapScreen(
                             ),
                             shadowElevation = if (isSelected) 8.dp else 2.dp,
                             modifier = Modifier
-                                .offset {
-                                    IntOffset(
-                                        x = (pos.x - nodeHalfW).roundToInt(),
-                                        y = (pos.y - nodeHalfH).roundToInt()
-                                    )
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    layout(placeable.width, placeable.height) {
+                                        placeable.placeRelative(
+                                            x = (pos.x - placeable.width / 2f).roundToInt(),
+                                            y = (pos.y - placeable.height / 2f).roundToInt()
+                                        )
+                                    }
                                 }
                                 .graphicsLayer {
                                     scaleX = scale

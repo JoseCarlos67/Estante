@@ -238,7 +238,11 @@ private fun EstanteApp(
             },
             modifier = Modifier
                 .padding(bottom = innerPadding.calculateBottomPadding())
-                .consumeWindowInsets(innerPadding)
+                .consumeWindowInsets(
+                    androidx.compose.foundation.layout.PaddingValues(
+                        bottom = innerPadding.calculateBottomPadding()
+                    )
+                )
         ) {
             composable(Routes.LIBRARY) {
                 LibraryScreen(
