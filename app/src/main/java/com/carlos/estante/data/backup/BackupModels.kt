@@ -17,7 +17,8 @@ data class EstanteBackup(
     val schemaVersion: Int = 1,
     val exportedAt: Long = System.currentTimeMillis(),
     val annualReadingGoal: Int = 12,
-    val books: List<BackupBook> = emptyList()
+    val books: List<BackupBook> = emptyList(),
+    val deletedBooks: Map<String, Long> = emptyMap()
 )
 
 @Serializable

@@ -1,6 +1,7 @@
 package com.carlos.estante.data.backup
 
 import com.carlos.estante.data.local.entity.BookCharacterEntity
+import com.carlos.estante.data.local.entity.BookEntity
 import com.carlos.estante.data.local.entity.BookWithHistory
 import com.carlos.estante.data.local.entity.CharacterRelationEntity
 import kotlinx.serialization.encodeToString
@@ -10,10 +11,11 @@ data class MergeResult(
     val mergedBackup: EstanteBackup,
     val addedFromRemoteCount: Int,
     val updatedFromRemoteCount: Int,
+    val deletedFromRemoteCount: Int = 0,
     val totalBooks: Int
 ) {
     val hasRemoteChangesForLocal: Boolean
-        get() = addedFromRemoteCount > 0 || updatedFromRemoteCount > 0
+        get() = addedFromRemoteCount > 0 || updatedFromRemoteCount > 0 || deletedFromRemoteCount > 0
 }
 
 class BackupManager {
@@ -28,7 +30,8 @@ class BackupManager {
         annualGoal: Int,
         exportedAt: Long = System.currentTimeMillis(),
         charactersByBook: Map<Long, List<BookCharacterEntity>> = emptyMap(),
-        relationsByBook: Map<Long, List<CharacterRelationEntity>> = emptyMap()
+        relationsByBook: Map<Long, List<CharacterRelationEntity>> = emptyMap(),
+        deletedBooks: Map<String, Long> = emptyMap()
     ): EstanteBackup = EstanteBackup(
         schemaVersion = 2,
         exportedAt = exportedAt,
@@ -38,7 +41,8 @@ class BackupManager {
                 characters = charactersByBook[item.book.id].orEmpty(),
                 relations = relationsByBook[item.book.id].orEmpty()
             )
-        }
+        },
+        deletedBooks = deletedBooks
     )
 
     fun serialize(backup: EstanteBackup): String = json.encodeToString(backup)
@@ -48,14 +52,16 @@ class BackupManager {
         annualGoal: Int,
         exportedAt: Long = System.currentTimeMillis(),
         charactersByBook: Map<Long, List<BookCharacterEntity>> = emptyMap(),
-        relationsByBook: Map<Long, List<CharacterRelationEntity>> = emptyMap()
+        relationsByBook: Map<Long, List<CharacterRelationEntity>> = emptyMap(),
+        deletedBooks: Map<String, Long> = emptyMap()
     ): String {
         val backup = buildBackup(
             booksWithHistory = booksWithHistory,
             annualGoal = annualGoal,
             exportedAt = exportedAt,
             charactersByBook = charactersByBook,
-            relationsByBook = relationsByBook
+            relationsByBook = relationsByBook,
+            deletedBooks = deletedBooks
         )
         return serialize(backup)
     }
@@ -65,27 +71,51 @@ class BackupManager {
     }
 
     /**
-     * Non-destructive merge between local data and an existing remote Drive backup.
-     * - Books present only in remote are preserved (never wiped by a fresh/empty install).
-     * - Books present only locally are added.
-     * - Books present in both keep the newest fields (by updatedAt) and merge all unique history entries.
+     * Non-destructive merge between local data and an existing remote Drive backup,
+     * respecting explicit deletion tombstones so deleted books never resurrect.
+     * - Books present only in remote (and NOT tombstoned) are preserved.
+     * - Books explicitly deleted (tombstone >= book.updatedAt) are excluded on both sides.
+     * - Books re-added after a deletion (book.updatedAt > tombstone) win and clear the tombstone.
+     * - Books present in both keep the newest fields (by updatedAt) and merge all unique history/characters.
      */
     fun mergeBackups(
         local: EstanteBackup,
         remote: EstanteBackup,
         mergedAt: Long = System.currentTimeMillis()
     ): MergeResult {
+        val mergedDeleted = LinkedHashMap<String, Long>()
+        remote.deletedBooks.forEach { (key, ts) -> mergedDeleted[key] = ts }
+        local.deletedBooks.forEach { (key, ts) ->
+            val prev = mergedDeleted[key] ?: 0L
+            if (ts > prev) mergedDeleted[key] = ts
+        }
+
         val mergedByKey = LinkedHashMap<String, BackupBook>()
         var updatedFromRemote = 0
+        var deletedFromRemote = 0
 
-        // Start with remote books so nothing already in the Drive backup is ever lost
+        // Start with non-deleted remote books so nothing already in Drive is lost on a fresh install
         remote.books.forEach { remoteBook ->
-            mergedByKey[bookKey(remoteBook)] = remoteBook
+            val key = bookKey(remoteBook)
+            val deletedAt = mergedDeleted[key]
+            if (deletedAt == null || remoteBook.updatedAt > deletedAt) {
+                mergedByKey[key] = remoteBook
+                if (deletedAt != null) mergedDeleted.remove(key)
+            }
         }
 
         // Merge each local book on top
         local.books.forEach { localBook ->
             val key = bookKey(localBook)
+            val deletedAt = mergedDeleted[key]
+            if (deletedAt != null && localBook.updatedAt <= deletedAt) {
+                deletedFromRemote++
+                return@forEach
+            }
+            if (deletedAt != null) {
+                // Re-added locally after an older deletion
+                mergedDeleted.remove(key)
+            }
             val existingRemote = mergedByKey[key]
             if (existingRemote == null) {
                 mergedByKey[key] = localBook
@@ -102,9 +132,9 @@ class BackupManager {
         }
 
         val localKeys = local.books.map(::bookKey).toSet()
-        val addedFromRemote = remote.books.count { bookKey(it) !in localKeys }
+        val addedFromRemote = mergedByKey.keys.count { it !in localKeys }
 
-        val mergedGoal = if (local.books.isEmpty() && remote.books.isNotEmpty()) {
+        val mergedGoal = if (local.books.isEmpty() && mergedByKey.isNotEmpty()) {
             remote.annualReadingGoal
         } else {
             local.annualReadingGoal
@@ -114,19 +144,25 @@ class BackupManager {
             schemaVersion = maxOf(local.schemaVersion, remote.schemaVersion),
             exportedAt = mergedAt,
             annualReadingGoal = mergedGoal,
-            books = mergedByKey.values.sortedByDescending { it.updatedAt }
+            books = mergedByKey.values.sortedByDescending { it.updatedAt },
+            deletedBooks = mergedDeleted
         )
 
         return MergeResult(
             mergedBackup = mergedBackup,
             addedFromRemoteCount = addedFromRemote,
             updatedFromRemoteCount = updatedFromRemote,
+            deletedFromRemoteCount = deletedFromRemote,
             totalBooks = mergedBackup.books.size
         )
     }
 
-    fun bookKey(book: BackupBook): String {
-        val normalizedIsbn = book.isbn
+    fun bookKey(book: BookEntity): String = bookKey(book.isbn, book.title, book.authors)
+
+    fun bookKey(book: BackupBook): String = bookKey(book.isbn, book.title, book.authors)
+
+    private fun bookKey(isbn: String?, title: String, authors: String): String {
+        val normalizedIsbn = isbn
             ?.replace("-", "")
             ?.replace(" ", "")
             ?.trim()
@@ -135,8 +171,8 @@ class BackupManager {
         if (normalizedIsbn != null) {
             return "isbn:$normalizedIsbn"
         }
-        val cleanTitle = book.title.trim().lowercase()
-        val cleanAuthor = book.authors.trim().lowercase()
+        val cleanTitle = title.trim().lowercase()
+        val cleanAuthor = authors.trim().lowercase()
         return "title:$cleanTitle|author:$cleanAuthor"
     }
 

@@ -12,6 +12,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 
 enum class AppThemeMode(val label: String) {
     SYSTEM("Sistema"),
@@ -45,6 +48,7 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_DRIVE_BACKUP_AT = longPreferencesKey("last_drive_backup_at")
         val AUTO_DRIVE_BACKUP = booleanPreferencesKey("auto_drive_backup")
         val DRIVE_ACCOUNT_EMAIL = stringPreferencesKey("drive_account_email")
+        val DELETED_BOOK_TOMBSTONES = stringPreferencesKey("deleted_book_tombstones")
     }
 
     val initialThemeMode: AppThemeMode
@@ -147,7 +151,39 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun getDeletedBookTombstones(): Map<String, Long> {
+        val raw = context.dataStore.data.first()[Keys.DELETED_BOOK_TOMBSTONES] ?: return emptyMap()
+        return runCatching {
+            tombstoneJson.decodeFromString(tombstoneSerializer, raw)
+        }.getOrDefault(emptyMap())
+    }
+
+    suspend fun setDeletedBookTombstones(tombstones: Map<String, Long>) {
+        val encoded = tombstoneJson.encodeToString(tombstoneSerializer, tombstones)
+        context.dataStore.edit { prefs ->
+            prefs[Keys.DELETED_BOOK_TOMBSTONES] = encoded
+        }
+    }
+
+    suspend fun recordDeletedBookTombstone(bookKey: String, deletedAt: Long = System.currentTimeMillis()) {
+        val current = getDeletedBookTombstones().toMutableMap()
+        val existing = current[bookKey] ?: 0L
+        if (deletedAt > existing) {
+            current[bookKey] = deletedAt
+            setDeletedBookTombstones(current)
+        }
+    }
+
+    suspend fun clearDeletedBookTombstone(bookKey: String) {
+        val current = getDeletedBookTombstones()
+        if (bookKey in current) {
+            setDeletedBookTombstones(current - bookKey)
+        }
+    }
+
     companion object {
         const val DEFAULT_ANNUAL_GOAL = 12
+        private val tombstoneJson = Json { ignoreUnknownKeys = true }
+        private val tombstoneSerializer = MapSerializer(String.serializer(), Long.serializer())
     }
 }

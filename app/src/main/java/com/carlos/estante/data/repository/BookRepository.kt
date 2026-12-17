@@ -153,6 +153,7 @@ class BookRepository(
                 else -> book.copy(createdAt = now, updatedAt = now)
             }
             val bookId = bookDao.insertBook(prepared)
+            preferencesRepository.clearDeletedBookTombstone(backupManager.bookKey(prepared))
 
             when (prepared.status) {
                 ReadingStatus.READING -> {
@@ -582,6 +583,13 @@ class BookRepository(
     }
 
     suspend fun deleteBook(bookId: Long) {
+        val existing = bookDao.getBookById(bookId)
+        if (existing != null) {
+            preferencesRepository.recordDeletedBookTombstone(
+                bookKey = backupManager.bookKey(existing),
+                deletedAt = System.currentTimeMillis()
+            )
+        }
         bookDao.deleteBookById(bookId)
     }
 
@@ -595,17 +603,20 @@ class BookRepository(
         val goal = preferencesRepository.getAnnualReadingGoal()
         val charsByBook = characterDao.getAllCharactersOnce().groupBy { it.bookId }
         val relsByBook = characterDao.getAllRelationsOnce().groupBy { it.bookId }
+        val tombstones = preferencesRepository.getDeletedBookTombstones()
         return backupManager.exportToJson(
             booksWithHistory = all,
             annualGoal = goal,
             charactersByBook = charsByBook,
-            relationsByBook = relsByBook
+            relationsByBook = relsByBook,
+            deletedBooks = tombstones
         )
     }
 
     /**
      * Merges local books/history/characters with an existing remote JSON backup (if any),
-     * updates local Room DB if remote contained additional books/notes/characters,
+     * respecting deletion tombstones so deleted books never resurrect.
+     * Updates local Room DB in-place if remote contained additions, updates, or deletions,
      * and returns the merged JSON ready to upload to Google Drive.
      */
     suspend fun mergeWithRemoteAndPrepareUpload(remoteRawJson: String?): Result<Pair<String, Int>> {
@@ -614,11 +625,13 @@ class BookRepository(
             val localGoal = preferencesRepository.getAnnualReadingGoal()
             val localCharsByBook = characterDao.getAllCharactersOnce().groupBy { it.bookId }
             val localRelsByBook = characterDao.getAllRelationsOnce().groupBy { it.bookId }
+            val localTombstones = preferencesRepository.getDeletedBookTombstones()
             val localBackup = backupManager.buildBackup(
                 booksWithHistory = localBooks,
                 annualGoal = localGoal,
                 charactersByBook = localCharsByBook,
-                relationsByBook = localRelsByBook
+                relationsByBook = localRelsByBook,
+                deletedBooks = localTombstones
             )
 
             if (remoteRawJson.isNullOrBlank()) {
@@ -630,7 +643,11 @@ class BookRepository(
 
             val merged = backupManager.mergeBackups(local = localBackup, remote = remoteBackup)
 
-            // Only touch local Room DB if remote actually brought new books or newer fields/history.
+            if (merged.mergedBackup.deletedBooks != localTombstones) {
+                preferencesRepository.setDeletedBookTombstones(merged.mergedBackup.deletedBooks)
+            }
+
+            // Only touch local Room DB if remote actually brought new books, newer fields/history, or deletions.
             // Crucially, update existing books IN-PLACE inside a single transaction so Room IDs never change
             // and the UI updates atomically.
             if (merged.hasRemoteChangesForLocal) {
@@ -642,7 +659,16 @@ class BookRepository(
                         )
                     )
                 }
+                val mergedKeys = merged.mergedBackup.books.map { backupManager.bookKey(it) }.toSet()
+
                 bookDao.runInTransaction {
+                    // Remove any local book that was deleted remotely (tombstoned)
+                    localByKey.forEach { (key, localItem) ->
+                        if (key !in mergedKeys) {
+                            bookDao.deleteBookById(localItem.book.id)
+                        }
+                    }
+
                     merged.mergedBackup.books.forEach { mergedBook ->
                         val key = backupManager.bookKey(mergedBook)
                         val existingLocal = localByKey[key]
@@ -700,6 +726,24 @@ class BookRepository(
 
     suspend fun importBackupJson(rawJson: String): Result<Int> {
         return backupManager.parseFromJson(rawJson).map { backup ->
+            val now = System.currentTimeMillis()
+            val previousLocalBooks = bookDao.getAllBooksWithHistory().map { it.book }
+            val importedKeys = backup.books.map { backupManager.bookKey(it) }.toSet()
+            val updatedTombstones = preferencesRepository.getDeletedBookTombstones().toMutableMap()
+            backup.deletedBooks.forEach { (key, ts) ->
+                val prev = updatedTombstones[key] ?: 0L
+                if (ts > prev) updatedTombstones[key] = ts
+            }
+            // Mark any previously present local book that was intentionally removed by this restore as deleted
+            previousLocalBooks.forEach { oldBook ->
+                val key = backupManager.bookKey(oldBook)
+                if (key !in importedKeys) {
+                    updatedTombstones[key] = now
+                }
+            }
+            // Clear tombstones for books that are present in the imported backup
+            importedKeys.forEach { updatedTombstones.remove(it) }
+
             bookDao.runInTransaction {
                 bookDao.deleteAllBooks()
                 backup.books.forEach { backupBook ->
@@ -715,6 +759,7 @@ class BookRepository(
                     )
                 }
             }
+            preferencesRepository.setDeletedBookTombstones(updatedTombstones)
             preferencesRepository.setAnnualReadingGoal(backup.annualReadingGoal)
             backup.books.size
         }

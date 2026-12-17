@@ -255,4 +255,47 @@ class BackupManagerTest {
         assertEquals("Frodo", savedBook.characterRelations.first().fromName)
         assertEquals("Sam", savedBook.characterRelations.first().toName)
     }
+
+    @Test
+    fun `mergeBackups does not resurrect a locally deleted book from remote Drive backup`() {
+        val manager = BackupManager()
+        val sofia = BackupBook(title = "O Mundo de Sofia", authors = "Jostein Gaarder", isbn = "8571644756", updatedAt = 1000L)
+        val cortico = BackupBook(title = "O Cortiço", authors = "Aluísio Azevedo", updatedAt = 1000L)
+        val corticoKey = manager.bookKey(cortico)
+
+        val remote = EstanteBackup(books = listOf(sofia, cortico))
+        val local = EstanteBackup(
+            books = listOf(sofia),
+            deletedBooks = mapOf(corticoKey to 2000L)
+        )
+
+        val result = manager.mergeBackups(local = local, remote = remote)
+
+        assertEquals(1, result.totalBooks)
+        assertEquals("O Mundo de Sofia", result.mergedBackup.books.single().title)
+        assertEquals(2000L, result.mergedBackup.deletedBooks[corticoKey])
+        assertFalse(result.hasRemoteChangesForLocal)
+    }
+
+    @Test
+    fun `mergeBackups keeps a book re-added after an older deletion tombstone`() {
+        val manager = BackupManager()
+        val cortico = BackupBook(title = "O Cortiço", authors = "Aluísio Azevedo", updatedAt = 3000L)
+        val corticoKey = manager.bookKey(cortico)
+
+        val remote = EstanteBackup(
+            books = emptyList(),
+            deletedBooks = mapOf(corticoKey to 2000L)
+        )
+        val local = EstanteBackup(
+            books = listOf(cortico),
+            deletedBooks = emptyMap()
+        )
+
+        val result = manager.mergeBackups(local = local, remote = remote)
+
+        assertEquals(1, result.totalBooks)
+        assertEquals("O Cortiço", result.mergedBackup.books.single().title)
+        assertFalse(corticoKey in result.mergedBackup.deletedBooks)
+    }
 }
