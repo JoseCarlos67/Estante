@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -34,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -52,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlos.estante.data.local.entity.BookEntity
 import com.carlos.estante.data.local.model.BookFormat
 import com.carlos.estante.data.local.model.ReadingStatus
+import com.carlos.estante.data.repository.AddBookResult
 import com.carlos.estante.data.repository.BookRepository
 import com.carlos.estante.domain.StatusTransitionHelper
 import com.carlos.estante.ui.components.BookCover
@@ -93,6 +96,8 @@ fun ManualBookScreen(
     var status by remember { mutableStateOf(ReadingStatus.WANT_TO_READ) }
     var titleError by remember { mutableStateOf(false) }
     var initialized by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+    var duplicateBook by remember { mutableStateOf<BookEntity?>(null) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -363,11 +368,14 @@ fun ManualBookScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             Button(
+                enabled = !isSaving,
                 onClick = {
                     if (title.isBlank()) {
                         titleError = true
                         return@Button
                     }
+                    if (isSaving) return@Button
+                    isSaving = true
                     scope.launch {
                         val cleanedIsbn = isbn.trim().takeIf { it.isNotEmpty() }?.let {
                             StatusTransitionHelper.normalizeIsbn(it) ?: it
@@ -393,23 +401,30 @@ fun ManualBookScreen(
                             )
                             onSaved(current.id)
                         } else {
-                            val newId = repository.addBook(
-                                BookEntity(
-                                    title = title.trim(),
-                                    authors = authors.trim().ifBlank { "Autor desconhecido" },
-                                    isbn = cleanedIsbn,
-                                    publisher = publisher.trim().takeIf { it.isNotEmpty() },
-                                    publishedYear = publishedYear.trim().takeIf { it.isNotEmpty() },
-                                    totalPages = totalPages.toIntOrNull() ?: 0,
-                                    narrator = narrator.trim().takeIf { it.isNotEmpty() },
-                                    totalDurationMinutes = computedDuration,
-                                    coverUrl = coverUrl.trim().takeIf { it.isNotEmpty() },
-                                    description = description.trim().takeIf { it.isNotEmpty() },
-                                    format = format,
-                                    status = status
+                            when (
+                                val result = repository.addBook(
+                                    BookEntity(
+                                        title = title.trim(),
+                                        authors = authors.trim().ifBlank { "Autor desconhecido" },
+                                        isbn = cleanedIsbn,
+                                        publisher = publisher.trim().takeIf { it.isNotEmpty() },
+                                        publishedYear = publishedYear.trim().takeIf { it.isNotEmpty() },
+                                        totalPages = totalPages.toIntOrNull() ?: 0,
+                                        narrator = narrator.trim().takeIf { it.isNotEmpty() },
+                                        totalDurationMinutes = computedDuration,
+                                        coverUrl = coverUrl.trim().takeIf { it.isNotEmpty() },
+                                        description = description.trim().takeIf { it.isNotEmpty() },
+                                        format = format,
+                                        status = status
+                                    )
                                 )
-                            )
-                            onSaved(newId)
+                            ) {
+                                is AddBookResult.Added -> onSaved(result.bookId)
+                                is AddBookResult.Duplicate -> {
+                                    isSaving = false
+                                    duplicateBook = result.existingBook
+                                }
+                            }
                         }
                     }
                 },
@@ -421,5 +436,31 @@ fun ManualBookScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    val existingDuplicate = duplicateBook
+    if (existingDuplicate != null) {
+        AlertDialog(
+            onDismissRequest = { duplicateBook = null },
+            title = { Text("Livro já cadastrado") },
+            text = {
+                Text("\"${existingDuplicate.title}\" (${existingDuplicate.authors}) já está na sua estante. Não é possível cadastrá-lo novamente.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        duplicateBook = null
+                        onSaved(existingDuplicate.id)
+                    }
+                ) {
+                    Text("Abrir livro")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { duplicateBook = null }) {
+                    Text("Fechar")
+                }
+            }
+        )
     }
 }

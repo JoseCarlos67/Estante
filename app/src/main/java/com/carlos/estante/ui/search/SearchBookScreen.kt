@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -37,6 +38,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,11 +58,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.carlos.estante.data.local.entity.BookEntity
 import com.carlos.estante.data.local.model.BookFormat
 import com.carlos.estante.data.local.model.ReadingStatus
 import com.carlos.estante.data.remote.BookLookupService
 import com.carlos.estante.data.remote.BookSearchResult
+import com.carlos.estante.data.repository.AddBookResult
 import com.carlos.estante.data.repository.BookRepository
+import com.carlos.estante.domain.BookDuplicateMatcher
 import com.carlos.estante.domain.StatusTransitionHelper
 import com.carlos.estante.ui.components.BookCover
 import com.carlos.estante.ui.components.EditorialCard
@@ -86,7 +93,10 @@ fun SearchBookScreen(
     var results by remember { mutableStateOf<List<BookSearchResult>>(emptyList()) }
     var expandedIndex by remember { mutableIntStateOf(0) }
     var selectedFormat by remember { mutableStateOf(BookFormat.PHYSICAL) }
+    var isSaving by remember { mutableStateOf(false) }
 
+    val existingBooks by repository.observeAllBooks().collectAsStateWithLifecycle(initialValue = emptyList())
+    val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var searchJob by remember { mutableStateOf<Job?>(null) }
     val ext = EstanteThemeColors.extended
@@ -119,7 +129,8 @@ fun SearchBookScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -398,24 +409,42 @@ fun SearchBookScreen(
                     ) {
                         itemsIndexed(results) { index, item ->
                             val isExactIsbn = searchedIsbn != null && item.isbn == searchedIsbn
+                            val existingMatch = remember(item, existingBooks) {
+                                BookDuplicateMatcher.findDuplicate(item.toBookEntity(), existingBooks)
+                            }
                             if (index == expandedIndex) {
                                 ExpandedEditionCard(
                                     item = item,
                                     isExactIsbnMatch = isExactIsbn,
+                                    existingBook = existingMatch,
+                                    isSaving = isSaving,
                                     selectedFormat = selectedFormat,
                                     onSelectFormat = { selectedFormat = it },
+                                    onOpenExisting = { existingId -> onBookAdded(existingId) },
                                     onAddWithStatus = { status ->
+                                        if (isSaving) return@ExpandedEditionCard
+                                        isSaving = true
                                         scope.launch {
-                                            val newId = repository.addBook(
-                                                item.toBookEntity(format = selectedFormat, status = status)
-                                            )
-                                            onBookAdded(newId)
+                                            when (
+                                                val res = repository.addBook(
+                                                    item.toBookEntity(format = selectedFormat, status = status)
+                                                )
+                                            ) {
+                                                is AddBookResult.Added -> onBookAdded(res.bookId)
+                                                is AddBookResult.Duplicate -> {
+                                                    isSaving = false
+                                                    snackbarHostState.showSnackbar(
+                                                        "\"${res.existingBook.title}\" já está na sua estante."
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 )
                             } else {
                                 CompactEditionCard(
                                     item = item,
+                                    alreadyInLibrary = existingMatch != null,
                                     onExpandClick = { expandedIndex = index }
                                 )
                             }
@@ -476,8 +505,11 @@ fun SearchBookScreen(
 private fun ExpandedEditionCard(
     item: BookSearchResult,
     isExactIsbnMatch: Boolean,
+    existingBook: BookEntity?,
+    isSaving: Boolean,
     selectedFormat: BookFormat,
     onSelectFormat: (BookFormat) -> Unit,
+    onOpenExisting: (Long) -> Unit,
     onAddWithStatus: (ReadingStatus) -> Unit
 ) {
     val ext = EstanteThemeColors.extended
@@ -552,94 +584,141 @@ private fun ExpandedEditionCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Text(
-                text = "Onde você tem este livro?",
-                style = MaterialTheme.typography.labelMedium,
-                color = ext.mutedText
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                BookFormat.entries.chunked(2).forEach { rowFormats ->
+            if (existingBook != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ext.tealContainer.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, ext.tealAccent.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        rowFormats.forEach { format ->
-                            val selected = selectedFormat == format
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primary else ext.softSurface,
-                                border = if (selected) null else BorderStroke(1.dp, ext.cardBorder),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { onSelectFormat(format) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = ext.tealAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Este livro já está na sua estante",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ext.onTealContainer
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { onOpenExisting(existingBook.id) },
+                            shape = RoundedCornerShape(9.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Text("Abrir", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Onde você tem este livro?",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ext.mutedText
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BookFormat.entries.chunked(2).forEach { rowFormats ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowFormats.forEach { format ->
+                                val selected = selectedFormat == format
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else ext.softSurface,
+                                    border = if (selected) null else BorderStroke(1.dp, ext.cardBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onSelectFormat(format) }
                                 ) {
-                                    Icon(
-                                        imageVector = format.icon(),
-                                        contentDescription = null,
-                                        tint = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = format.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = format.icon(),
+                                            contentDescription = null,
+                                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = format.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    onClick = { onAddWithStatus(ReadingStatus.WANT_TO_READ) },
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, ext.cardBorder),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = ext.softSurface,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Quero ler",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
-                Button(
-                    onClick = { onAddWithStatus(ReadingStatus.READING) },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
-                ) {
-                    Text(
-                        text = "Começar hoje",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
+                    OutlinedButton(
+                        enabled = !isSaving,
+                        onClick = { onAddWithStatus(ReadingStatus.WANT_TO_READ) },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = ext.softSurface,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Text(
+                            text = "Quero ler",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                    Button(
+                        enabled = !isSaving,
+                        onClick = { onAddWithStatus(ReadingStatus.READING) },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Text(
+                            text = "Começar hoje",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -649,6 +728,7 @@ private fun ExpandedEditionCard(
 @Composable
 private fun CompactEditionCard(
     item: BookSearchResult,
+    alreadyInLibrary: Boolean,
     onExpandClick: () -> Unit
 ) {
     val ext = EstanteThemeColors.extended
@@ -689,7 +769,14 @@ private fun CompactEditionCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (!item.isbn.isNullOrBlank()) {
+                if (alreadyInLibrary) {
+                    Text(
+                        text = "Já na estante",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ext.tealAccent
+                    )
+                } else if (!item.isbn.isNullOrBlank()) {
                     Text(
                         text = "ISBN ${item.isbn}",
                         style = MaterialTheme.typography.labelSmall,
@@ -700,17 +787,17 @@ private fun CompactEditionCard(
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
                 shape = CircleShape,
-                color = ext.softSurface,
-                border = BorderStroke(1.dp, ext.cardBorder),
+                color = if (alreadyInLibrary) ext.tealContainer else ext.softSurface,
+                border = BorderStroke(1.dp, if (alreadyInLibrary) ext.tealAccent else ext.cardBorder),
                 modifier = Modifier
                     .size(34.dp)
                     .clickable(onClick = onExpandClick)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Selecionar edição",
-                        tint = MaterialTheme.colorScheme.primary,
+                        imageVector = if (alreadyInLibrary) Icons.Rounded.Check else Icons.Rounded.Add,
+                        contentDescription = if (alreadyInLibrary) "Já na estante" else "Selecionar edição",
+                        tint = if (alreadyInLibrary) ext.onTealContainer else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
                     )
                 }

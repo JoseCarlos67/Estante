@@ -25,13 +25,16 @@ import com.carlos.estante.data.local.model.HistoryEntryType
 import com.carlos.estante.data.local.model.ReadingStatus
 import com.carlos.estante.data.local.model.RelationType
 import com.carlos.estante.ui.characters.CharacterGraphPhysics
+import com.carlos.estante.domain.BookDuplicateMatcher
 import com.carlos.estante.domain.StatusTransitionHelper
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicInteger
@@ -39,12 +42,18 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+sealed class AddBookResult {
+    data class Added(val bookId: Long) : AddBookResult()
+    data class Duplicate(val existingBook: BookEntity) : AddBookResult()
+}
+
 class BookRepository(
     private val bookDao: BookDao,
     private val characterDao: CharacterDao,
     private val preferencesRepository: UserPreferencesRepository,
     private val backupManager: BackupManager = BackupManager()
 ) {
+    private val addBookMutex = Mutex()
     fun observeAllBooks(): Flow<List<BookEntity>> = bookDao.observeAllBooks()
 
     fun observeNoteCounts(): Flow<Map<Long, Int>> =
@@ -113,59 +122,66 @@ class BookRepository(
         preferencesRepository.setDriveAccountEmail(email)
     }
 
-    suspend fun addBook(book: BookEntity, today: LocalDate = LocalDate.now()): Long {
-        val now = System.currentTimeMillis()
-        val todayEpochDay = today.toEpochDay()
-        val prepared = when (book.status) {
-            ReadingStatus.READING -> book.copy(
-                startedAt = book.startedAt ?: todayEpochDay,
-                createdAt = now,
-                updatedAt = now
-            )
-            ReadingStatus.READ -> book.copy(
-                startedAt = book.startedAt ?: todayEpochDay,
-                finishedAt = book.finishedAt ?: todayEpochDay,
-                currentPage = if (book.totalPages > 0) book.totalPages else book.currentPage,
-                currentDurationMinutes = if (book.totalDurationMinutes > 0) {
-                    book.totalDurationMinutes
-                } else {
-                    book.currentDurationMinutes
-                },
-                createdAt = now,
-                updatedAt = now
-            )
-            else -> book.copy(createdAt = now, updatedAt = now)
-        }
-        val bookId = bookDao.insertBook(prepared)
+    suspend fun addBook(book: BookEntity, today: LocalDate = LocalDate.now()): AddBookResult =
+        addBookMutex.withLock {
+            val existingBooks = bookDao.getAllBooksWithHistory().map { it.book }
+            val duplicate = BookDuplicateMatcher.findDuplicate(book, existingBooks)
+            if (duplicate != null) {
+                return@withLock AddBookResult.Duplicate(duplicate)
+            }
 
-        when (prepared.status) {
-            ReadingStatus.READING -> {
-                bookDao.insertHistoryEntry(
-                    ReadingHistoryEntity(
-                        bookId = bookId,
-                        recordedAt = now,
-                        pageNumber = prepared.currentPage.takeIf { it > 0 },
-                        note = "Leitura iniciada",
-                        entryType = HistoryEntryType.STARTED
-                    )
+            val now = System.currentTimeMillis()
+            val todayEpochDay = today.toEpochDay()
+            val prepared = when (book.status) {
+                ReadingStatus.READING -> book.copy(
+                    startedAt = book.startedAt ?: todayEpochDay,
+                    createdAt = now,
+                    updatedAt = now
                 )
-            }
-            ReadingStatus.READ -> {
-                bookDao.insertHistoryEntry(
-                    ReadingHistoryEntity(
-                        bookId = bookId,
-                        recordedAt = now,
-                        pageNumber = prepared.totalPages.takeIf { it > 0 },
-                        percentage = 100f,
-                        note = "Leitura concluída",
-                        entryType = HistoryEntryType.FINISHED
-                    )
+                ReadingStatus.READ -> book.copy(
+                    startedAt = book.startedAt ?: todayEpochDay,
+                    finishedAt = book.finishedAt ?: todayEpochDay,
+                    currentPage = if (book.totalPages > 0) book.totalPages else book.currentPage,
+                    currentDurationMinutes = if (book.totalDurationMinutes > 0) {
+                        book.totalDurationMinutes
+                    } else {
+                        book.currentDurationMinutes
+                    },
+                    createdAt = now,
+                    updatedAt = now
                 )
+                else -> book.copy(createdAt = now, updatedAt = now)
             }
-            else -> Unit
+            val bookId = bookDao.insertBook(prepared)
+
+            when (prepared.status) {
+                ReadingStatus.READING -> {
+                    bookDao.insertHistoryEntry(
+                        ReadingHistoryEntity(
+                            bookId = bookId,
+                            recordedAt = now,
+                            pageNumber = prepared.currentPage.takeIf { it > 0 },
+                            note = "Leitura iniciada",
+                            entryType = HistoryEntryType.STARTED
+                        )
+                    )
+                }
+                ReadingStatus.READ -> {
+                    bookDao.insertHistoryEntry(
+                        ReadingHistoryEntity(
+                            bookId = bookId,
+                            recordedAt = now,
+                            pageNumber = prepared.totalPages.takeIf { it > 0 },
+                            percentage = 100f,
+                            note = "Leitura concluída",
+                            entryType = HistoryEntryType.FINISHED
+                        )
+                    )
+                }
+                else -> Unit
+            }
+            AddBookResult.Added(bookId)
         }
-        return bookId
-    }
 
     suspend fun updateBook(book: BookEntity) {
         bookDao.updateBook(book.copy(updatedAt = System.currentTimeMillis()))
