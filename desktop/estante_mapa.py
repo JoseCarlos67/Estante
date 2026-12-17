@@ -134,8 +134,13 @@ def run_gtk4(initial_file: Path | None, drive: EstanteDriveSync) -> bool:
                             self._call_js("window.onNativeToast", f"Erro ao abrir arquivo: {exc}", True)
 
         def _call_js(self, fn_name: str, *args):
-            serialized = ", ".join(json.dumps(arg, ensure_ascii=False) for arg in args)
-            self.webview.evaluate_javascript(f"{fn_name}({serialized});", -1, None, None, None, None, None)
+            if getattr(self, "_destroyed", False):
+                return
+            try:
+                serialized = ", ".join(json.dumps(arg, ensure_ascii=False) for arg in args)
+                self.webview.evaluate_javascript(f"{fn_name}({serialized});", -1, None, None, None, None, None)
+            except Exception:
+                pass
 
         def _call_js_threadsafe(self, fn_name: str, *args):
             GLib.idle_add(lambda: (self._call_js(fn_name, *args), False)[1])
@@ -323,6 +328,16 @@ def run_pywebview(initial_file: Path | None, drive: EstanteDriveSync) -> bool:
     except Exception:
         return False
 
+    open_dialog_const = getattr(getattr(webview, "FileDialog", None), "OPEN", getattr(webview, "OPEN_DIALOG", 10))
+    save_dialog_const = getattr(getattr(webview, "FileDialog", None), "SAVE", getattr(webview, "SAVE_DIALOG", 30))
+
+    def _first_path(result) -> Path | None:
+        if not result:
+            return None
+        if isinstance(result, str):
+            return Path(result)
+        return Path(result[0]) if len(result) > 0 else None
+
     window_ref = {"win": None}
 
     class EstantePyWebViewApi:
@@ -330,45 +345,54 @@ def run_pywebview(initial_file: Path | None, drive: EstanteDriveSync) -> bool:
             win = window_ref["win"]
             if not win:
                 return None
-            result = win.create_file_dialog(
-                webview.OPEN_DIALOG,
-                allow_multiple=False,
-                file_types=("Mapas JSON (*.json)", "Todos os arquivos (*.*)"),
-            )
-            if not result:
+            try:
+                result = win.create_file_dialog(
+                    open_dialog_const,
+                    allow_multiple=False,
+                    file_types=("Mapas JSON (*.json)", "Todos os arquivos (*.*)"),
+                )
+                path = _first_path(result)
+                if not path:
+                    return None
+                return {"name": path.name, "content": path.read_text(encoding="utf-8")}
+            except Exception:
                 return None
-            path = Path(result[0])
-            return {"name": path.name, "content": path.read_text(encoding="utf-8")}
 
         def save_json(self, content: str, book_title: str):
             win = window_ref["win"]
             if not win:
                 return {"ok": False, "message": "Janela indisponível"}
-            result = win.create_file_dialog(
-                webview.SAVE_DIALOG,
-                save_filename=f"mapa-{slugify(book_title)}.json",
-                file_types=("Mapas JSON (*.json)",),
-            )
-            if not result:
-                return {"ok": False, "cancelled": True}
-            path = Path(result if isinstance(result, str) else result[0])
-            path.write_text(content, encoding="utf-8")
-            return {"ok": True, "message": f"Exportado: {path.name}"}
+            try:
+                result = win.create_file_dialog(
+                    save_dialog_const,
+                    save_filename=f"mapa-{slugify(book_title)}.json",
+                    file_types=("Mapas JSON (*.json)",),
+                )
+                path = _first_path(result)
+                if not path:
+                    return {"ok": False, "cancelled": True}
+                path.write_text(content, encoding="utf-8")
+                return {"ok": True, "message": f"Exportado: {path.name}"}
+            except Exception as exc:
+                return {"ok": False, "message": f"Erro ao salvar JSON: {exc}"}
 
         def save_png(self, data_url: str, book_title: str):
             win = window_ref["win"]
             if not win or "," not in data_url:
                 return {"ok": False, "message": "Erro ao gerar PNG"}
-            result = win.create_file_dialog(
-                webview.SAVE_DIALOG,
-                save_filename=f"mapa-{slugify(book_title)}.png",
-                file_types=("Imagem PNG (*.png)",),
-            )
-            if not result:
-                return {"ok": False, "cancelled": True}
-            path = Path(result if isinstance(result, str) else result[0])
-            path.write_bytes(base64.b64decode(data_url.split(",", 1)[1]))
-            return {"ok": True, "message": f"Imagem salva: {path.name}"}
+            try:
+                result = win.create_file_dialog(
+                    save_dialog_const,
+                    save_filename=f"mapa-{slugify(book_title)}.png",
+                    file_types=("Imagem PNG (*.png)",),
+                )
+                path = _first_path(result)
+                if not path:
+                    return {"ok": False, "cancelled": True}
+                path.write_bytes(base64.b64decode(data_url.split(",", 1)[1]))
+                return {"ok": True, "message": f"Imagem salva: {path.name}"}
+            except Exception as exc:
+                return {"ok": False, "message": f"Erro ao salvar PNG: {exc}"}
 
         def push_adb(self, content: str, book_title: str):
             ok, msg = push_json_via_adb(content, book_title)
@@ -381,16 +405,20 @@ def run_pywebview(initial_file: Path | None, drive: EstanteDriveSync) -> bool:
             win = window_ref["win"]
             if not win:
                 return {"ok": False, "message": "Janela indisponível", "status": drive.get_status()}
-            result = win.create_file_dialog(
-                webview.OPEN_DIALOG,
-                allow_multiple=False,
-                file_types=("Google OAuth JSON (*.json)",),
-            )
-            if not result:
-                return {"ok": False, "cancelled": True, "status": drive.get_status()}
-            raw = Path(result[0]).read_text(encoding="utf-8")
-            ok, msg = drive.save_client_secret_content(raw)
-            return {"ok": ok, "message": msg, "status": drive.get_status()}
+            try:
+                result = win.create_file_dialog(
+                    open_dialog_const,
+                    allow_multiple=False,
+                    file_types=("Google OAuth JSON (*.json)",),
+                )
+                path = _first_path(result)
+                if not path:
+                    return {"ok": False, "cancelled": True, "status": drive.get_status()}
+                raw = path.read_text(encoding="utf-8")
+                ok, msg = drive.save_client_secret_content(raw)
+                return {"ok": ok, "message": msg, "status": drive.get_status()}
+            except Exception as exc:
+                return {"ok": False, "message": f"Erro ao ler credencial: {exc}", "status": drive.get_status()}
 
         def drive_sign_in(self):
             ok, msg, st = drive.sign_in()
@@ -405,27 +433,38 @@ def run_pywebview(initial_file: Path | None, drive: EstanteDriveSync) -> bool:
         def drive_sync_book(self, book_key: str, book_title: str, characters, relations):
             return drive.sync_book_map(book_key, book_title, characters, relations)
 
-    api = EstantePyWebViewApi()
-    win = webview.create_window(
-        APP_TITLE,
-        url=UI_INDEX.as_uri(),
-        width=1320,
-        height=840,
-        js_api=api,
-    )
-    window_ref["win"] = win
+    try:
+        api = EstantePyWebViewApi()
+        win = webview.create_window(
+            APP_TITLE,
+            url=UI_INDEX.as_uri(),
+            width=1320,
+            height=840,
+            js_api=api,
+        )
+        window_ref["win"] = win
 
-    def on_loaded():
-        if initial_file and initial_file.is_file():
-            raw = initial_file.read_text(encoding="utf-8")
-            win.evaluate_js(
-                f"window.onNativeJsonLoaded({json.dumps(raw, ensure_ascii=False)}, {json.dumps(initial_file.name)});"
-            )
+        def on_loaded():
+            try:
+                st = json.dumps(drive.get_status(), ensure_ascii=False)
+                win.evaluate_js(f'window.onNativeDriveResponse("status", {st});')
+            except Exception:
+                pass
+            if initial_file and initial_file.is_file():
+                try:
+                    raw = initial_file.read_text(encoding="utf-8")
+                    win.evaluate_js(
+                        f"window.onNativeJsonLoaded({json.dumps(raw, ensure_ascii=False)}, {json.dumps(initial_file.name)});"
+                    )
+                except Exception:
+                    pass
 
-    win.events.loaded += on_loaded
-    icon_path = str(ICON_ICO if platform.system() == "Windows" and ICON_ICO.exists() else ICON_PNG)
-    webview.start(icon=icon_path if Path(icon_path).exists() else None)
-    return True
+        win.events.loaded += on_loaded
+        icon_path = str(ICON_ICO if platform.system() == "Windows" and ICON_ICO.exists() else ICON_PNG)
+        webview.start(icon=icon_path if Path(icon_path).exists() else None)
+        return True
+    except Exception:
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -442,9 +481,12 @@ def run_local_web_fallback(initial_file: Path | None, drive: EstanteDriveSync):
     class ThreadedTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
         daemon_threads = True
 
+    allowed_origins: set[str] = set()
+
     class EstanteHandler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
-            super().__init__(*args, directory=str(BASE_DIR), **kwargs)
+            # Serve ONLY the UI directory — never expose Python source files
+            super().__init__(*args, directory=str(UI_DIR), **kwargs)
 
         def log_message(self, format, *args):
             pass
@@ -458,9 +500,25 @@ def run_local_web_fallback(initial_file: Path | None, drive: EstanteDriveSync):
             self.wfile.write(body)
 
         def _read_json_body(self):
-            length = int(self.headers.get("Content-Length", "0"))
-            raw = self.rfile.read(length).decode("utf-8") if length > 0 else ""
-            return json.loads(raw) if raw else {}
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return None
+            if length < 0 or length > 20 * 1024 * 1024:
+                return None
+            raw = self.rfile.read(length).decode("utf-8", errors="replace") if length > 0 else ""
+            if not raw:
+                return {}
+            try:
+                return json.loads(raw)
+            except Exception:
+                return None
+
+        def _is_same_origin(self) -> bool:
+            origin = self.headers.get("Origin")
+            if not origin:
+                return True
+            return origin in allowed_origins
 
         def do_GET(self):
             if self.path == "/api/initial":
@@ -475,7 +533,13 @@ def run_local_web_fallback(initial_file: Path | None, drive: EstanteDriveSync):
             super().do_GET()
 
         def do_POST(self):
+            if not self._is_same_origin():
+                self.send_error(403, "Forbidden origin")
+                return
             data = self._read_json_body()
+            if data is None:
+                self._send_json({"ok": False, "message": "JSON inválido"}, code=400)
+                return
             if self.path == "/api/push-adb":
                 ok, msg = push_json_via_adb(data.get("content", "{}"), data.get("bookTitle", "mapa"))
                 self._send_json({"ok": ok, "message": msg})
@@ -504,12 +568,14 @@ def run_local_web_fallback(initial_file: Path | None, drive: EstanteDriveSync):
 
     httpd = ThreadedTCPServer(("127.0.0.1", 0), EstanteHandler)
     port = httpd.server_address[1]
-    url = f"http://127.0.0.1:{port}/ui/index.html"
+    allowed_origins.update({f"http://127.0.0.1:{port}", f"http://localhost:{port}"})
+    url = f"http://127.0.0.1:{port}/index.html"
 
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
 
     launched = False
+    exited_early = False
     candidates = []
     if platform.system() == "Windows":
         candidates = [
@@ -525,15 +591,21 @@ def run_local_web_fallback(initial_file: Path | None, drive: EstanteDriveSync):
     for browser in candidates:
         if browser and Path(browser).exists():
             try:
+                import time as _time
+                t0 = _time.monotonic()
                 proc = subprocess.Popen([browser, f"--app={url}", "--window-size=1320,840"])
                 launched = True
                 proc.wait()
+                # If browser delegated to an already-running instance and exited in <3s, keep server alive
+                if (_time.monotonic() - t0) < 3.0:
+                    exited_early = True
                 break
             except Exception:
                 pass
 
-    if not launched:
-        webbrowser.open(url)
+    if not launched or exited_early:
+        if not launched:
+            webbrowser.open(url)
         print(f"Estante Mapa rodando em {url} — pressione Ctrl+C para encerrar.")
         try:
             thread.join()

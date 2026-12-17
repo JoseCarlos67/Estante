@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-setlocal
+setlocal enabledelayedexpansion
 set "SCRIPT_DIR=%~dp0"
 
 REM 1. Se já existir o executável pronto (não precisa de Python), abre direto!
@@ -44,7 +44,7 @@ echo.
 where winget >nul 2>&1
 if %ERRORLEVEL%==0 (
     set /p "RESP=Deseja instalar o Python 3 automaticamente agora? (S/N): "
-    if /i "%RESP%"=="S" (
+    if /i "!RESP!"=="S" (
         echo.
         echo Instalando Python 3 via winget... Aguarde alguns instantes.
         winget install -e --id Python.Python.3.12 --accept-package-agreements --accept-source-agreements

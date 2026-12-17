@@ -177,9 +177,9 @@ fun CharacterMapScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val ext = EstanteThemeColors.extended
-    val liveDragPositions = remember { mutableStateMapOf<Long, Offset>() }
-    var didAutoFit by remember { mutableStateOf(false) }
-    var pendingAutoFitAfterLayout by remember { mutableStateOf(false) }
+    val liveDragPositions = remember(bookId) { mutableStateMapOf<Long, Offset>() }
+    var didAutoFit by remember(bookId) { mutableStateOf(false) }
+    var pendingAutoFitAfterLayout by remember(bookId) { mutableStateOf(false) }
 
     val importJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -224,9 +224,9 @@ fun CharacterMapScreen(
         }
     }
 
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Mapa, 1 = Lista
-    var selectedCharacterId by remember { mutableStateOf<Long?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
+    var activeTab by androidx.compose.runtime.saveable.rememberSaveable(bookId) { mutableIntStateOf(0) } // 0 = Mapa, 1 = Lista
+    var selectedCharacterId by remember(bookId) { mutableStateOf<Long?>(null) }
+    var searchQuery by androidx.compose.runtime.saveable.rememberSaveable(bookId) { mutableStateOf("") }
 
     var showAddCharacterDialog by remember { mutableStateOf(false) }
     var editingCharacter by remember { mutableStateOf<BookCharacterEntity?>(null) }
@@ -264,28 +264,30 @@ fun CharacterMapScreen(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (characters.size >= 2) {
-                    SmallFloatingActionButton(
-                        onClick = {
-                            preselectedFromId = selectedCharacterId
-                            showAddRelationDialog = true
-                        },
-                        containerColor = ext.cardBackground,
-                        contentColor = MaterialTheme.colorScheme.primary
-                    ) {
-                        Icon(Icons.Rounded.Link, contentDescription = "Nova conexão")
-                    }
-                }
-                FloatingActionButton(
-                    onClick = { showAddCharacterDialog = true },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+            if (selectedCharacter == null) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(Icons.Rounded.PersonAdd, contentDescription = "Novo personagem")
+                    if (characters.size >= 2) {
+                        SmallFloatingActionButton(
+                            onClick = {
+                                preselectedFromId = selectedCharacterId
+                                showAddRelationDialog = true
+                            },
+                            containerColor = ext.cardBackground,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        ) {
+                            Icon(Icons.Rounded.Link, contentDescription = "Nova conexão")
+                        }
+                    }
+                    FloatingActionButton(
+                        onClick = { showAddCharacterDialog = true },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ) {
+                        Icon(Icons.Rounded.PersonAdd, contentDescription = "Novo personagem")
+                    }
                 }
             }
         }
@@ -484,9 +486,14 @@ fun CharacterMapScreen(
                             detectTapGestures(onTap = { selectedCharacterId = null })
                         }
                         .pointerInput(Unit) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                scale = (scale * zoom).coerceIn(0.3f, 2.2f)
-                                panOffset += pan
+                            detectTransformGestures { centroid, pan, zoom, _ ->
+                                val oldScale = scale
+                                val newScale = (oldScale * zoom).coerceIn(0.3f, 2.2f)
+                                val zoomRatio = newScale / oldScale
+                                val canvasCenter = Offset(size.width / 2f, size.height / 2f)
+                                val focus = centroid - canvasCenter
+                                panOffset = focus + (panOffset - focus) * zoomRatio + pan
+                                scale = newScale
                             }
                         }
                 ) {
@@ -530,6 +537,22 @@ fun CharacterMapScreen(
                         )
                     }
 
+                    // Precompute perpendicular offsets for parallel relations between the same pair of characters
+                    val relationOffsets = remember(relations) {
+                        val grouped = relations.groupBy { rel ->
+                            minOf(rel.fromCharacterId, rel.toCharacterId) to maxOf(rel.fromCharacterId, rel.toCharacterId)
+                        }
+                        buildMap<Long, Float> {
+                            grouped.values.forEach { group ->
+                                val count = group.size
+                                group.forEachIndexed { idx, rel ->
+                                    val centered = idx - (count - 1) / 2f
+                                    put(rel.id, centered * 26f)
+                                }
+                            }
+                        }
+                    }
+
                     // Background dot grid + relation lines
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         // Subtle dot grid
@@ -550,8 +573,16 @@ fun CharacterMapScreen(
                         relations.forEach { rel ->
                             val fromCh = charactersById[rel.fromCharacterId] ?: return@forEach
                             val toCh = charactersById[rel.toCharacterId] ?: return@forEach
-                            val p1 = screenPos(fromCh)
-                            val p2 = screenPos(toCh)
+                            val rawP1 = screenPos(fromCh)
+                            val rawP2 = screenPos(toCh)
+                            val dx = rawP2.x - rawP1.x
+                            val dy = rawP2.y - rawP1.y
+                            val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+                            val perpOffsetPx = (relationOffsets[rel.id] ?: 0f) * dpToPx * scale
+                            val nx = -dy / dist * perpOffsetPx
+                            val ny = dx / dist * perpOffsetPx
+                            val p1 = Offset(rawP1.x + nx, rawP1.y + ny)
+                            val p2 = Offset(rawP2.x + nx, rawP2.y + ny)
 
                             val isHighlighted = selectedCharacterId == null ||
                                 selectedCharacterId == rel.fromCharacterId ||
@@ -570,7 +601,12 @@ fun CharacterMapScreen(
 
                             if (rel.isDirected) {
                                 val angle = atan2((p2.y - p1.y).toDouble(), (p2.x - p1.x).toDouble())
-                                val arrowDist = 42f * dpToPx * scale
+                                // Place arrowhead outside card boundary (wider horizontally than vertically)
+                                val halfW = 64f * dpToPx * scale
+                                val halfH = 26f * dpToPx * scale
+                                val absCos = kotlin.math.abs(cos(angle)).toFloat().coerceAtLeast(0.01f)
+                                val absSin = kotlin.math.abs(sin(angle)).toFloat().coerceAtLeast(0.01f)
+                                val arrowDist = minOf(halfW / absCos, halfH / absSin, dist * 0.45f)
                                 val tip = Offset(
                                     x = p2.x - (arrowDist * cos(angle)).toFloat(),
                                     y = p2.y - (arrowDist * sin(angle)).toFloat()
@@ -599,7 +635,14 @@ fun CharacterMapScreen(
                         val toCh = charactersById[rel.toCharacterId] ?: return@forEach
                         val p1 = screenPos(fromCh)
                         val p2 = screenPos(toCh)
-                        val mid = Offset((p1.x + p2.x) / 2f, (p1.y + p2.y) / 2f)
+                        val dx = p2.x - p1.x
+                        val dy = p2.y - p1.y
+                        val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+                        val perpOffsetPx = (relationOffsets[rel.id] ?: 0f) * dpToPx * scale
+                        val mid = Offset(
+                            x = (p1.x + p2.x) / 2f + (-dy / dist) * perpOffsetPx,
+                            y = (p1.y + p2.y) / 2f + (dx / dist) * perpOffsetPx
+                        )
                         val isHighlighted = selectedCharacterId == null ||
                             selectedCharacterId == rel.fromCharacterId ||
                             selectedCharacterId == rel.toCharacterId
@@ -700,8 +743,22 @@ fun CharacterMapScreen(
                                             val moved = liveDragPositions.mapValues { (_, off) -> off.x to off.y }
                                             if (moved.isNotEmpty()) {
                                                 scope.launch {
-                                                    repository.updateCharacterPositions(moved)
+                                                    repository.updateCharacterPositions(moved, bookId)
+                                                    liveDragPositions.clear()
                                                 }
+                                            } else {
+                                                liveDragPositions.clear()
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            val moved = liveDragPositions.mapValues { (_, off) -> off.x to off.y }
+                                            if (moved.isNotEmpty()) {
+                                                scope.launch {
+                                                    repository.updateCharacterPositions(moved, bookId)
+                                                    liveDragPositions.clear()
+                                                }
+                                            } else {
+                                                liveDragPositions.clear()
                                             }
                                         }
                                     )
@@ -760,6 +817,9 @@ fun CharacterMapScreen(
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .pointerInput(Unit) {
+                                    detectTapGestures { /* consume taps so canvas does not dismiss card */ }
+                                }
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
@@ -1108,8 +1168,9 @@ fun CharacterMapScreen(
             onSave = { name, alias, desc, role, customGroup, customColorHex ->
                 editingCharacter = null
                 scope.launch {
+                    val fresh = latestCharacters.find { it.id == charToEdit.id } ?: charToEdit
                     repository.updateCharacter(
-                        charToEdit.copy(
+                        fresh.copy(
                             name = name,
                             alias = alias,
                             description = desc,
@@ -1770,9 +1831,15 @@ private fun RelationEditorDialog(
                     ) {
                         Text("Cancelar")
                     }
+                    val safeFromId = fromChar?.id
+                    val safeToId = toChar?.id
                     Button(
-                        enabled = fromId != toId,
-                        onClick = { onSave(fromId, toId, label.trim(), relationType, isDirected) },
+                        enabled = safeFromId != null && safeToId != null && safeFromId != safeToId,
+                        onClick = {
+                            if (safeFromId != null && safeToId != null && safeFromId != safeToId) {
+                                onSave(safeFromId, safeToId, label.trim(), relationType, isDirected)
+                            }
+                        },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)

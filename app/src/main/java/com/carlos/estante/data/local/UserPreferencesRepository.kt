@@ -49,6 +49,7 @@ class UserPreferencesRepository(private val context: Context) {
         val AUTO_DRIVE_BACKUP = booleanPreferencesKey("auto_drive_backup")
         val DRIVE_ACCOUNT_EMAIL = stringPreferencesKey("drive_account_email")
         val DELETED_BOOK_TOMBSTONES = stringPreferencesKey("deleted_book_tombstones")
+        val CHARACTER_MAP_UPDATED_AT = stringPreferencesKey("character_map_updated_at")
     }
 
     val initialThemeMode: AppThemeMode
@@ -208,6 +209,22 @@ class UserPreferencesRepository(private val context: Context) {
         return runCatching {
             tombstoneJson.decodeFromString(tombstoneSerializer, raw)
         }.getOrDefault(emptyMap())
+    }
+
+    suspend fun getCharacterMapUpdatedAtMap(): Map<String, Long> {
+        val raw = context.dataStore.data.first()[Keys.CHARACTER_MAP_UPDATED_AT]
+        return decodeTombstones(raw)
+    }
+
+    suspend fun recordCharacterMapUpdatedAt(bookKey: String, updatedAt: Long = System.currentTimeMillis()) {
+        context.dataStore.edit { prefs ->
+            val current = decodeTombstones(prefs[Keys.CHARACTER_MAP_UPDATED_AT]).toMutableMap()
+            val existing = current[bookKey] ?: 0L
+            if (updatedAt > existing) {
+                current[bookKey] = updatedAt
+                prefs[Keys.CHARACTER_MAP_UPDATED_AT] = tombstoneJson.encodeToString(tombstoneSerializer, current)
+            }
+        }
     }
 
     companion object {

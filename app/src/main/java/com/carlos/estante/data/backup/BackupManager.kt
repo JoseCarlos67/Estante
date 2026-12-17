@@ -22,6 +22,7 @@ class BackupManager {
     private val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
+        coerceInputValues = true
         encodeDefaults = true
     }
 
@@ -31,15 +32,18 @@ class BackupManager {
         exportedAt: Long = System.currentTimeMillis(),
         charactersByBook: Map<Long, List<BookCharacterEntity>> = emptyMap(),
         relationsByBook: Map<Long, List<CharacterRelationEntity>> = emptyMap(),
-        deletedBooks: Map<String, Long> = emptyMap()
+        deletedBooks: Map<String, Long> = emptyMap(),
+        characterMapUpdatedAtByKey: Map<String, Long> = emptyMap()
     ): EstanteBackup = EstanteBackup(
         schemaVersion = 2,
         exportedAt = exportedAt,
         annualReadingGoal = annualGoal,
         books = booksWithHistory.map { item ->
+            val key = bookKey(item.book)
             item.toBackupBook(
                 characters = charactersByBook[item.book.id].orEmpty(),
-                relations = relationsByBook[item.book.id].orEmpty()
+                relations = relationsByBook[item.book.id].orEmpty(),
+                characterMapUpdatedAt = characterMapUpdatedAtByKey[key] ?: 0L
             )
         },
         deletedBooks = deletedBooks
@@ -53,7 +57,8 @@ class BackupManager {
         exportedAt: Long = System.currentTimeMillis(),
         charactersByBook: Map<Long, List<BookCharacterEntity>> = emptyMap(),
         relationsByBook: Map<Long, List<CharacterRelationEntity>> = emptyMap(),
-        deletedBooks: Map<String, Long> = emptyMap()
+        deletedBooks: Map<String, Long> = emptyMap(),
+        characterMapUpdatedAtByKey: Map<String, Long> = emptyMap()
     ): String {
         val backup = buildBackup(
             booksWithHistory = booksWithHistory,
@@ -61,7 +66,8 @@ class BackupManager {
             exportedAt = exportedAt,
             charactersByBook = charactersByBook,
             relationsByBook = relationsByBook,
-            deletedBooks = deletedBooks
+            deletedBooks = deletedBooks,
+            characterMapUpdatedAtByKey = characterMapUpdatedAtByKey
         )
         return serialize(backup)
     }
@@ -192,9 +198,33 @@ class BackupManager {
             }
             .sortedByDescending { it.recordedAt }
 
-        val mergedCharacters = (primary.characters + secondary.characters)
+        // Authoritative last-write-wins for the character map using characterMapUpdatedAt
+        // so deletions, renames, drag moves, and relation edits never resurrect or get clobbered.
+        val localCharTs = maxOf(
+            local.characterMapUpdatedAt,
+            local.characters.maxOfOrNull { it.updatedAt } ?: 0L
+        )
+        val remoteCharTs = maxOf(
+            remote.characterMapUpdatedAt,
+            remote.characters.maxOfOrNull { it.updatedAt } ?: 0L
+        )
+        val charWinner = when {
+            localCharTs > remoteCharTs -> local
+            remoteCharTs > localCharTs -> remote
+            local.characters.isNotEmpty() && remote.characters.isEmpty() -> local
+            remote.characters.isNotEmpty() && local.characters.isEmpty() -> remote
+            else -> primary
+        }
+        val mergedCharacters = charWinner.characters
+            .filter { it.name.isNotBlank() }
             .distinctBy { it.name.trim().lowercase() }
-        val mergedRelations = (primary.characterRelations + secondary.characterRelations)
+        val validCharNames = mergedCharacters.map { it.name.trim().lowercase() }.toSet()
+        val mergedRelations = charWinner.characterRelations
+            .filter {
+                val f = it.fromName.trim().lowercase()
+                val t = it.toName.trim().lowercase()
+                f != t && f in validCharNames && t in validCharNames
+            }
             .distinctBy {
                 listOf(
                     it.fromName.trim().lowercase(),
@@ -202,6 +232,7 @@ class BackupManager {
                     it.label.trim().lowercase()
                 )
             }
+        val mergedCharMapTs = maxOf(localCharTs, remoteCharTs)
 
         return primary.copy(
             isbn = primary.isbn ?: secondary.isbn,
@@ -230,7 +261,8 @@ class BackupManager {
             finishedAt = primary.finishedAt,
             history = mergedHistory,
             characters = mergedCharacters,
-            characterRelations = mergedRelations
+            characterRelations = mergedRelations,
+            characterMapUpdatedAt = mergedCharMapTs
         )
     }
 }

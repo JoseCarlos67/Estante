@@ -46,6 +46,9 @@ Write-Host "[3/3] Gerando desktop\dist\Estante-Mapa.exe..." -ForegroundColor Yel
     --icon "icons\estante-mapa.ico" `
     --add-data "ui;ui" `
     --add-data "icons;icons" `
+    --collect-all "webview" `
+    --collect-all "clr_loader" `
+    --collect-all "pythonnet" `
     --hidden-import "drive_sync" `
     estante_mapa.py
 

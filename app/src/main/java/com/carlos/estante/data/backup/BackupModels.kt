@@ -52,7 +52,8 @@ data class BackupBook(
     val updatedAt: Long = System.currentTimeMillis(),
     val history: List<BackupHistoryEntry> = emptyList(),
     val characters: List<BackupCharacter> = emptyList(),
-    val characterRelations: List<BackupCharacterRelation> = emptyList()
+    val characterRelations: List<BackupCharacterRelation> = emptyList(),
+    val characterMapUpdatedAt: Long = 0L
 )
 
 @Serializable
@@ -98,9 +99,14 @@ data class BackupHistoryEntry(
 
 fun BookWithHistory.toBackupBook(
     characters: List<BookCharacterEntity> = emptyList(),
-    relations: List<CharacterRelationEntity> = emptyList()
+    relations: List<CharacterRelationEntity> = emptyList(),
+    characterMapUpdatedAt: Long = 0L
 ): BackupBook {
     val nameById = characters.associate { it.id to it.name }
+    val effectiveCharMapTs = maxOf(
+        characterMapUpdatedAt,
+        characters.maxOfOrNull { it.updatedAt } ?: 0L
+    )
     return BackupBook(
         title = book.title,
         authors = book.authors,
@@ -164,7 +170,8 @@ fun BookWithHistory.toBackupBook(
                 isDirected = rel.isDirected,
                 createdAt = rel.createdAt
             )
-        }
+        },
+        characterMapUpdatedAt = effectiveCharMapTs
     )
 }
 

@@ -81,11 +81,19 @@ class EstanteDriveSync:
         except Exception:
             return None
 
+    def _chmod_private(self, path: Path):
+        if os.name != "nt":
+            try:
+                os.chmod(path, 0o600)
+            except Exception:
+                pass
+
     def _save_token(self, token_data: dict[str, Any]):
         self.token_path.write_text(
             json.dumps(token_data, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
+        self._chmod_private(self.token_path)
 
     def save_client_secret_content(self, raw_json: str) -> tuple[bool, str]:
         try:
@@ -94,6 +102,7 @@ class EstanteDriveSync:
             if not isinstance(cfg, dict) or not cfg.get("client_id"):
                 return False, "Arquivo inválido: não contém 'client_id' do Google OAuth."
             self.secret_path.write_text(raw_json, encoding="utf-8")
+            self._chmod_private(self.secret_path)
             return True, "Credencial client_secret.json salva com sucesso!"
         except Exception as exc:
             return False, f"JSON inválido: {exc}"
@@ -101,7 +110,13 @@ class EstanteDriveSync:
     def get_status(self) -> dict[str, Any]:
         cfg = self._load_client_config()
         tok = self._load_token()
-        connected = bool(cfg and tok and (tok.get("refresh_token") or tok.get("access_token")))
+        has_valid_token = bool(
+            tok and (
+                tok.get("refresh_token")
+                or (tok.get("access_token") and int(tok.get("expires_at", 0)) > int(time.time()))
+            )
+        )
+        connected = bool(cfg and has_valid_token)
         return {
             "hasClientSecret": cfg is not None,
             "connected": connected,
@@ -142,6 +157,10 @@ class EstanteDriveSync:
 
             def do_GET(self):
                 parsed = urllib.parse.urlparse(self.path)
+                if parsed.path not in ("", "/"):
+                    self.send_response(404)
+                    self.end_headers()
+                    return
                 qs = urllib.parse.parse_qs(parsed.query)
                 if qs.get("state", [None])[0] != state_token:
                     result_box["error"] = "Estado OAuth inválido."
@@ -220,23 +239,24 @@ class EstanteDriveSync:
 
         expires_in = int(tok_resp.get("expires_in", 3600))
         email = self._fetch_email(access_token)
+        prev_tok = self._load_token() or {}
         token_data = {
             "access_token": access_token,
-            "refresh_token": tok_resp.get("refresh_token"),
+            "refresh_token": tok_resp.get("refresh_token") or prev_tok.get("refresh_token"),
             "expires_at": int(time.time()) + expires_in - 60,
             "email": email,
         }
         self._save_token(token_data)
         return True, f"Conectado como {email or 'Google Drive'}!", self.get_status()
 
-    def _get_valid_access_token(self) -> str:
+    def _get_valid_access_token(self, force_refresh: bool = False) -> str:
         cfg = self._load_client_config()
         tok = self._load_token()
         if not cfg or not tok:
             raise RuntimeError("Não conectado ao Google Drive.")
 
         now = int(time.time())
-        if tok.get("access_token") and int(tok.get("expires_at", 0)) > now:
+        if not force_refresh and tok.get("access_token") and int(tok.get("expires_at", 0)) > now:
             return tok["access_token"]
 
         refresh_token = tok.get("refresh_token")
@@ -257,6 +277,8 @@ class EstanteDriveSync:
             raise RuntimeError("Falha ao renovar token do Google Drive.")
 
         tok["access_token"] = new_token
+        if refreshed.get("refresh_token"):
+            tok["refresh_token"] = refreshed["refresh_token"]
         tok["expires_at"] = now + int(refreshed.get("expires_in", 3600)) - 60
         self._save_token(tok)
         return new_token
@@ -290,7 +312,10 @@ class EstanteDriveSync:
 
     def _find_backup_file_id(self, access_token: str) -> str | None:
         query = urllib.parse.quote(f"name='{DRIVE_BACKUP_FILENAME}' and trashed=false", safe="")
-        url = f"{DRIVE_FILES_URL}?spaces=appDataFolder&q={query}&fields=files(id,name,modifiedTime)&pageSize=1"
+        url = (
+            f"{DRIVE_FILES_URL}?spaces=appDataFolder&q={query}"
+            f"&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)&pageSize=1"
+        )
         req = urllib.request.Request(url, headers={"Authorization": f"Bearer {access_token}"})
         with urllib.request.urlopen(req, timeout=20) as resp:
             data = json.loads(resp.read().decode("utf-8"))
@@ -396,7 +421,14 @@ class EstanteDriveSync:
         with self._lock:
             try:
                 token = self._get_valid_access_token()
-                file_id, backup = self._download_backup(token)
+                try:
+                    file_id, backup = self._download_backup(token)
+                except urllib.error.HTTPError as err:
+                    if err.code == 401:
+                        token = self._get_valid_access_token(force_refresh=True)
+                        file_id, backup = self._download_backup(token)
+                    else:
+                        raise
                 if not backup:
                     return {
                         "ok": False,
@@ -406,11 +438,12 @@ class EstanteDriveSync:
 
                 books = backup.get("books") or []
                 matched_book = None
-                for b in books:
-                    if book_key(b) == target_book_key:
-                        matched_book = b
-                        break
-                if matched_book is None:
+                if target_book_key:
+                    for b in books:
+                        if book_key(b) == target_book_key:
+                            matched_book = b
+                            break
+                if matched_book is None and not target_book_key:
                     norm_title = book_title.strip().lower()
                     for b in books:
                         if (b.get("title") or "").strip().lower() == norm_title:
@@ -427,6 +460,7 @@ class EstanteDriveSync:
                 now_ms = int(time.time() * 1000)
                 matched_book["characters"] = characters
                 matched_book["characterRelations"] = relations
+                matched_book["characterMapUpdatedAt"] = now_ms
                 matched_book["updatedAt"] = now_ms
                 backup["exportedAt"] = now_ms
 
@@ -434,6 +468,7 @@ class EstanteDriveSync:
                 self._last_sync_at = now_ms
                 return {
                     "ok": True,
+                    "syncedBookKey": book_key(matched_book),
                     "message": f"Sincronizado com o Drive ({len(characters)} personagens, {len(relations)} relações).",
                     "status": self.get_status(),
                 }

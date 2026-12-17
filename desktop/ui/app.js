@@ -143,6 +143,15 @@
     return (ch.customGroup && ch.customGroup.trim()) ? ch.customGroup.trim() : roleInfo(ch.role).label;
   }
 
+  function sanitizeHexColor(raw) {
+    const s = typeof raw === "string" ? raw.trim() : "";
+    return /^#[0-9a-fA-F]{6}$/.test(s) ? s : CUSTOM_PALETTE[0];
+  }
+
+  function safeCoord(v) {
+    return typeof v === "number" && Number.isFinite(v) ? Number(v.toFixed(1)) : 0;
+  }
+
   function getBookCustomGroups() {
     const seen = new Map();
     for (const ch of state.characters) {
@@ -150,7 +159,7 @@
       if (!g) continue;
       const key = g.toLowerCase();
       if (!seen.has(key)) {
-        seen.set(key, { name: g, color: ch.customColorHex || CUSTOM_PALETTE[0] });
+        seen.set(key, { name: g, color: sanitizeHexColor(ch.customColorHex) });
       }
     }
     return Array.from(seen.values());
@@ -225,22 +234,35 @@
 
   // Android-compatible CharacterMapExchange payload object
   function buildAndroidExchangePayload() {
-    const nameById = new Map(state.characters.map((c) => [c.id, c.name]));
     const now = Date.now();
-    return {
-      bookTitle: state.bookTitle.trim(),
-      characters: state.characters.map((c) => ({
-        name: c.name.trim(),
+    const seenNames = new Set();
+    const dedupedChars = [];
+    const nameById = new Map();
+    for (const c of state.characters) {
+      const trimmedName = String(c.name || "").trim();
+      if (!trimmedName) continue;
+      const norm = trimmedName.toLowerCase();
+      if (seenNames.has(norm)) continue;
+      seenNames.add(norm);
+      nameById.set(c.id, trimmedName);
+      dedupedChars.push({
+        name: trimmedName,
         alias: c.alias && c.alias.trim() ? c.alias.trim() : null,
         description: (c.description || "").trim(),
         role: c.role || "SUPPORTING",
         customGroup: c.customGroup && c.customGroup.trim() ? c.customGroup.trim() : null,
-        customColorHex: c.customColorHex && c.customColorHex.trim() ? c.customColorHex.trim() : null,
-        posX: Number(c.posX.toFixed(1)),
-        posY: Number(c.posY.toFixed(1)),
+        customColorHex: c.customColorHex && /^#[0-9a-fA-F]{6}$/.test(c.customColorHex.trim())
+          ? c.customColorHex.trim()
+          : null,
+        posX: safeCoord(c.posX),
+        posY: safeCoord(c.posY),
         createdAt: c.createdAt || now,
         updatedAt: c.updatedAt || now,
-      })),
+      });
+    }
+    return {
+      bookTitle: state.bookTitle.trim(),
+      characters: dedupedChars,
       relations: state.relations
         .map((r) => {
           const fromName = nameById.get(r.fromId);
@@ -263,7 +285,9 @@
     return JSON.stringify(buildAndroidExchangePayload(), null, 2);
   }
 
-  function importAndroidJson(rawText, sourceName) {
+  let hasExplicitLocalFile = false;
+
+  function importAndroidJson(rawText, sourceName, isInitialCliFile = false) {
     let parsed;
     try {
       parsed = JSON.parse(rawText);
@@ -275,6 +299,11 @@
       showToast("Formato não reconhecido (esperado mapa JSON do Estante).", true);
       return;
     }
+    // Disconnect from any active Drive book so importing a local file never overwrites a Drive book
+    clearTimeout(driveSyncTimer);
+    state.activeDriveBookKey = null;
+    if (isInitialCliFile) hasExplicitLocalFile = true;
+
     const now = Date.now();
     state.bookTitle = parsed.bookTitle || (sourceName ? sourceName.replace(/\.json$/i, "") : "Mapa Importado");
     bookTitleInput.value = state.bookTitle;
@@ -288,22 +317,27 @@
     const idByNormName = new Map();
     for (const c of parsed.characters) {
       if (!c || !c.name) continue;
+      const cleanName = String(c.name).trim();
+      if (!cleanName) continue;
+      const norm = cleanName.toLowerCase();
+      if (idByNormName.has(norm)) continue;
       const id = state.nextId++;
+      const rawColor = c.customColorHex ? String(c.customColorHex).trim() : null;
       const ch = {
         id,
-        name: String(c.name).trim(),
+        name: cleanName,
         alias: c.alias ? String(c.alias).trim() : "",
         description: c.description ? String(c.description) : "",
         role: DEFAULT_ROLES.some((r) => r.key === c.role) ? c.role : "SUPPORTING",
         customGroup: c.customGroup ? String(c.customGroup).trim() : null,
-        customColorHex: c.customColorHex ? String(c.customColorHex).trim() : null,
-        posX: typeof c.posX === "number" ? c.posX : 0,
-        posY: typeof c.posY === "number" ? c.posY : 0,
+        customColorHex: rawColor && /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : null,
+        posX: safeCoord(c.posX),
+        posY: safeCoord(c.posY),
         createdAt: c.createdAt || now,
         updatedAt: c.updatedAt || now,
       };
       state.characters.push(ch);
-      idByNormName.set(ch.name.toLowerCase(), id);
+      idByNormName.set(norm, id);
     }
 
     const rels = Array.isArray(parsed.relations) ? parsed.relations : [];
@@ -322,14 +356,15 @@
       });
     }
 
-    persistLocal();
+    persistLocal(false);
+    renderDriveUi();
     fitViewport();
     renderAll();
     showToast(`Importado: ${state.characters.length} personagens e ${state.relations.length} relações.`);
   }
 
   // Native callbacks from Python GTK4 host
-  window.onNativeJsonLoaded = (rawJson, fileName) => importAndroidJson(rawJson, fileName);
+  window.onNativeJsonLoaded = (rawJson, fileName) => importAndroidJson(rawJson, fileName, true);
   window.onNativeToast = (msg, isErr) => showToast(msg, isErr);
   window.onNativeDriveResponse = (kind, data) => handleDriveResponse(kind, data);
 
@@ -447,17 +482,20 @@
         showToast(res.message || "Nenhum livro encontrado no backup do Drive.", true);
         return;
       }
-      const match =
-        state.driveBooks.find((b) => b.key === state.activeDriveBookKey) ||
-        state.driveBooks.find((b) => b.title.toLowerCase() === state.bookTitle.trim().toLowerCase()) ||
-        state.driveBooks[0];
-      loadDriveBookIntoCanvas(match, true);
+      if (!hasExplicitLocalFile) {
+        const match =
+          state.driveBooks.find((b) => b.key === state.activeDriveBookKey) ||
+          state.driveBooks.find((b) => b.title.toLowerCase() === state.bookTitle.trim().toLowerCase()) ||
+          state.driveBooks[0];
+        loadDriveBookIntoCanvas(match, true);
+      }
       showToast(`Drive sincronizado: ${state.driveBooks.length} livros disponíveis.`);
     } else if (kind === "sync_book") {
       if (res.ok) {
-        // Update local cache of that book
-        const idx = state.driveBooks.findIndex((b) => b.key === state.activeDriveBookKey);
-        if (idx >= 0) {
+        // Update local cache of the specific book that was synced (safe against fast book switches)
+        const targetKey = res.syncedBookKey || state.activeDriveBookKey;
+        const idx = state.driveBooks.findIndex((b) => b.key === targetKey);
+        if (idx >= 0 && targetKey === state.activeDriveBookKey) {
           const payload = buildAndroidExchangePayload();
           state.driveBooks[idx].characters = payload.characters;
           state.driveBooks[idx].relations = payload.relations;
@@ -474,7 +512,9 @@
     if (hasGtkBridge()) {
       postGtk({ action: "drive_status" });
     } else if (hasPyWebViewBridge()) {
-      handleDriveResponse("status", await window.pywebview.api.drive_status());
+      try {
+        handleDriveResponse("status", await window.pywebview.api.drive_status());
+      } catch (_) {}
     } else if (isLocalHttpMode()) {
       try {
         const resp = await fetch("/api/drive/status");
@@ -490,7 +530,13 @@
     if (hasGtkBridge()) {
       postGtk({ action: "drive_fetch_books" });
     } else if (hasPyWebViewBridge()) {
-      handleDriveResponse("fetch_books", await window.pywebview.api.drive_fetch_books());
+      try {
+        handleDriveResponse("fetch_books", await window.pywebview.api.drive_fetch_books());
+      } catch (err) {
+        state.driveSyncing = false;
+        renderDriveUi();
+        if (!silent) showToast("Erro ao consultar Google Drive.", true);
+      }
     } else if (isLocalHttpMode()) {
       try {
         const resp = await fetch("/api/drive/books");
@@ -505,32 +551,39 @@
 
   async function driveSyncCurrentBook() {
     if (!state.driveConnected || !state.activeDriveBookKey) return;
+    const bookKeyToSync = state.activeDriveBookKey;
     const payload = buildAndroidExchangePayload();
     state.driveSyncing = true;
     renderDriveUi();
     if (hasGtkBridge()) {
       postGtk({
         action: "drive_sync_book",
-        bookKey: state.activeDriveBookKey,
+        bookKey: bookKeyToSync,
         bookTitle: payload.bookTitle,
         characters: payload.characters,
         relations: payload.relations,
       });
     } else if (hasPyWebViewBridge()) {
-      const res = await window.pywebview.api.drive_sync_book(
-        state.activeDriveBookKey,
-        payload.bookTitle,
-        payload.characters,
-        payload.relations
-      );
-      handleDriveResponse("sync_book", res);
+      try {
+        const res = await window.pywebview.api.drive_sync_book(
+          bookKeyToSync,
+          payload.bookTitle,
+          payload.characters,
+          payload.relations
+        );
+        handleDriveResponse("sync_book", Object.assign({ syncedBookKey: bookKeyToSync }, res));
+      } catch (err) {
+        state.driveSyncing = false;
+        renderDriveUi();
+        showToast("Erro ao sincronizar com Google Drive.", true);
+      }
     } else if (isLocalHttpMode()) {
       try {
         const resp = await fetch("/api/drive/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            bookKey: state.activeDriveBookKey,
+            bookKey: bookKeyToSync,
             bookTitle: payload.bookTitle,
             characters: payload.characters,
             relations: payload.relations,
@@ -614,9 +667,13 @@
       }
     }
     resolveCollisionsInPlace(px, py, pinnedIdx, 6);
+    const now = Date.now();
     for (let i = 0; i < n; i++) {
-      state.characters[i].posX = px[i];
-      state.characters[i].posY = py[i];
+      const moved = Math.abs(state.characters[i].posX - px[i]) > 0.05 ||
+        Math.abs(state.characters[i].posY - py[i]) > 0.05;
+      state.characters[i].posX = safeCoord(px[i]);
+      state.characters[i].posY = safeCoord(py[i]);
+      if (moved) state.characters[i].updatedAt = now;
     }
   }
 
@@ -745,9 +802,11 @@
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
 
+    const now = Date.now();
     for (let i = 0; i < n; i++) {
-      ordered[i].posX = px[i] - cx;
-      ordered[i].posY = py[i] - cy;
+      ordered[i].posX = safeCoord(px[i] - cx);
+      ordered[i].posY = safeCoord(py[i] - cy);
+      ordered[i].updatedAt = now;
     }
 
     fitViewport();
@@ -1406,10 +1465,11 @@
     const maxY = Math.max(...state.characters.map((c) => c.posY)) + 70;
     const spanW = Math.max(400, maxX - minX);
     const spanH = Math.max(300, maxY - minY);
-    const exportScale = 2;
+    const maxDim = 4096;
+    const exportScale = Math.min(2, maxDim / spanW, maxDim / spanH);
     const off = document.createElement("canvas");
-    off.width = Math.round(spanW * exportScale);
-    off.height = Math.round(spanH * exportScale);
+    off.width = Math.max(1, Math.round(spanW * exportScale));
+    off.height = Math.max(1, Math.round(spanH * exportScale));
     const octx = off.getContext("2d");
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
@@ -1483,6 +1543,8 @@
 
   document.getElementById("btnNewMap").addEventListener("click", () => {
     if (state.characters.length > 0 && !confirm("Limpar o mapa atual para começar um novo?")) return;
+    clearTimeout(driveSyncTimer);
+    state.activeDriveBookKey = null;
     state.bookTitle = "Novo Mapa";
     bookTitleInput.value = state.bookTitle;
     state.characters = [];
@@ -1493,7 +1555,8 @@
     state.scale = 1;
     state.panX = 0;
     state.panY = 0;
-    persistLocal();
+    persistLocal(false);
+    renderDriveUi();
     renderAll();
   });
 
@@ -1756,7 +1819,9 @@
     if (draggingNodeId) {
       draggingNodeId = null;
       stage.classList.remove("dragging");
-      persistLocal();
+      if (didDragMove) {
+        persistLocal();
+      }
     } else if (isPanning) {
       isPanning = false;
       stage.classList.remove("dragging");
@@ -1836,6 +1901,8 @@
   });
 
   driveBookSelect.addEventListener("change", () => {
+    clearTimeout(driveSyncTimer);
+    hasExplicitLocalFile = false;
     const chosen = state.driveBooks.find((b) => b.key === driveBookSelect.value);
     if (chosen) loadDriveBookIntoCanvas(chosen, false);
   });
@@ -1872,10 +1939,22 @@
     if (hasGtkBridge()) {
       postGtk({ action: "drive_sign_in" });
     } else if (hasPyWebViewBridge()) {
-      handleDriveResponse("sign_in", await window.pywebview.api.drive_sign_in());
+      try {
+        handleDriveResponse("sign_in", await window.pywebview.api.drive_sign_in());
+      } catch (_) {
+        state.driveSyncing = false;
+        renderDriveUi();
+        showToast("Falha ao conectar com o Google Drive.", true);
+      }
     } else if (isLocalHttpMode()) {
-      const resp = await fetch("/api/drive/signin", { method: "POST" });
-      handleDriveResponse("sign_in", await resp.json());
+      try {
+        const resp = await fetch("/api/drive/signin", { method: "POST" });
+        handleDriveResponse("sign_in", await resp.json());
+      } catch (_) {
+        state.driveSyncing = false;
+        renderDriveUi();
+        showToast("Falha ao conectar com o Google Drive.", true);
+      }
     }
   });
 
@@ -1909,12 +1988,15 @@
 
   // Boot
   restoreLocal();
+  window.addEventListener("pywebviewready", () => {
+    driveFetchStatus();
+  });
   driveFetchStatus();
   if (isLocalHttpMode()) {
     fetch("/api/initial")
       .then((r) => r.json())
       .then((data) => {
-        if (data && data.content) importAndroidJson(data.content, data.name);
+        if (data && data.content) importAndroidJson(data.content, data.name, true);
       })
       .catch(() => {});
   }
