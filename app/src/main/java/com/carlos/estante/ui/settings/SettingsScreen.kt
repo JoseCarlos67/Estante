@@ -98,6 +98,9 @@ fun SettingsScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val appScope = remember(context) {
+        (context.applicationContext as? com.carlos.estante.EstanteApplication)?.applicationScope ?: scope
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val ext = EstanteThemeColors.extended
 
@@ -106,80 +109,108 @@ fun SettingsScreen(
     var pendingDriveAction by rememberSaveable { mutableStateOf<PendingDriveAction?>(null) }
     var csvImportProgress by remember { mutableStateOf<String?>(null) }
 
+    fun readUriTextSafely(uri: android.net.Uri, maxBytes: Long = 20L * 1024L * 1024L): String {
+        context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+            if (afd.length > maxBytes) {
+                error("Arquivo muito grande (máximo de 20 MB).")
+            }
+        }
+        val stream = context.contentResolver.openInputStream(uri)
+            ?: error("Não foi possível ler o arquivo")
+        return stream.use { input ->
+            val buffer = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val read = input.read(chunk)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    error("Arquivo muito grande (máximo de 20 MB).")
+                }
+                buffer.write(chunk, 0, read)
+            }
+            buffer.toString(Charsets.UTF_8.name())
+        }
+    }
+
     fun executeDriveAction(action: PendingDriveAction, accessToken: String, knownEmail: String? = null) {
-        scope.launch {
-            isDriveBusy = true
-            val resolvedEmail = knownEmail?.takeIf { it.isNotBlank() }
-                ?: driveAccountEmail?.takeIf { it.isNotBlank() }
-                ?: driveBackupClient.fetchAccountEmail(accessToken)
-            if (!resolvedEmail.isNullOrBlank() && resolvedEmail != driveAccountEmail) {
-                repository.setDriveAccountEmail(resolvedEmail)
-            }
-            when (action) {
-                PendingDriveAction.UPLOAD -> {
-                    val remoteCheck = driveBackupClient.downloadBackupIfExists(accessToken)
-                    remoteCheck.onFailure { err ->
-                        snackbarHostState.showSnackbar("Erro ao consultar o Google Drive: ${err.message}")
-                    }.onSuccess { remote ->
-                        val prepared = repository.mergeWithRemoteAndPrepareUpload(remote.content)
-                        prepared.onSuccess { (mergedJson, totalBooks) ->
-                            driveBackupClient.uploadBackup(accessToken, mergedJson, knownFileId = remote.fileId)
-                                .onSuccess {
-                                    repository.setLastDriveBackupAt(System.currentTimeMillis())
-                                    val msg = if (remote.content != null) {
-                                        "Mesclado com o Drive e salvo ($totalBooks livros)!"
-                                    } else {
-                                        "Backup salvo no Google Drive ($totalBooks livros)!"
+        appScope.launch {
+            withContext(kotlinx.coroutines.Dispatchers.Main) { isDriveBusy = true }
+            val resultMessage: String = try {
+                val resolvedEmail = knownEmail?.takeIf { it.isNotBlank() }
+                    ?: driveAccountEmail?.takeIf { it.isNotBlank() }
+                    ?: driveBackupClient.fetchAccountEmail(accessToken)
+                if (!resolvedEmail.isNullOrBlank() && resolvedEmail != driveAccountEmail) {
+                    repository.setDriveAccountEmail(resolvedEmail)
+                }
+                when (action) {
+                    PendingDriveAction.UPLOAD -> {
+                        val remoteCheck = driveBackupClient.downloadBackupIfExists(accessToken)
+                        remoteCheck.fold(
+                            onFailure = { err -> "Erro ao consultar o Google Drive: ${err.message}" },
+                            onSuccess = { remote ->
+                                repository.mergeWithRemoteAndPrepareUpload(remote.content).fold(
+                                    onFailure = { err -> "Erro ao preparar backup: ${err.message}" },
+                                    onSuccess = { (mergedJson, totalBooks) ->
+                                        driveBackupClient.uploadBackup(accessToken, mergedJson, knownFileId = remote.fileId).fold(
+                                            onFailure = { err -> "Erro no Google Drive: ${err.message}" },
+                                            onSuccess = {
+                                                repository.setLastDriveBackupAt(System.currentTimeMillis())
+                                                if (remote.content != null) {
+                                                    "Mesclado com o Drive e salvo ($totalBooks livros)!"
+                                                } else {
+                                                    "Backup salvo no Google Drive ($totalBooks livros)!"
+                                                }
+                                            }
+                                        )
                                     }
-                                    snackbarHostState.showSnackbar(msg)
-                                }
-                                .onFailure { err ->
-                                    snackbarHostState.showSnackbar("Erro no Google Drive: ${err.message}")
-                                }
-                        }.onFailure { err ->
-                            snackbarHostState.showSnackbar("Erro ao preparar backup: ${err.message}")
-                        }
+                                )
+                            }
+                        )
+                    }
+                    PendingDriveAction.ENABLE_AUTO -> {
+                        repository.setAutoDriveBackupEnabled(true)
+                        val remoteCheck = driveBackupClient.downloadBackupIfExists(accessToken)
+                        remoteCheck.fold(
+                            onFailure = { err -> "Automático ativado, mas o envio inicial falhou: ${err.message}" },
+                            onSuccess = { remote ->
+                                repository.mergeWithRemoteAndPrepareUpload(remote.content).fold(
+                                    onFailure = { err -> "Automático ativado, mas erro ao mesclar: ${err.message}" },
+                                    onSuccess = { (mergedJson, totalBooks) ->
+                                        driveBackupClient.uploadBackup(accessToken, mergedJson, knownFileId = remote.fileId).fold(
+                                            onFailure = { err -> "Automático ativado, mas o envio inicial falhou: ${err.message}" },
+                                            onSuccess = {
+                                                repository.setLastDriveBackupAt(System.currentTimeMillis())
+                                                "Backup automático ativado e mesclado ($totalBooks livros)!"
+                                            }
+                                        )
+                                    }
+                                )
+                            }
+                        )
+                    }
+                    PendingDriveAction.RESTORE -> {
+                        driveBackupClient.downloadBackup(accessToken).fold(
+                            onFailure = { err -> "Erro ao restaurar: ${err.message}" },
+                            onSuccess = { rawJson ->
+                                repository.importBackupJson(rawJson).fold(
+                                    onFailure = { err -> "Arquivo inválido: ${err.message}" },
+                                    onSuccess = { count -> "Restaurado do Google Drive: $count livros." }
+                                )
+                            }
+                        )
                     }
                 }
-                PendingDriveAction.ENABLE_AUTO -> {
-                    repository.setAutoDriveBackupEnabled(true)
-                    val remoteCheck = driveBackupClient.downloadBackupIfExists(accessToken)
-                    remoteCheck.onFailure { err ->
-                        snackbarHostState.showSnackbar("Automático ativado, mas o envio inicial falhou: ${err.message}")
-                    }.onSuccess { remote ->
-                        val prepared = repository.mergeWithRemoteAndPrepareUpload(remote.content)
-                        prepared.onSuccess { (mergedJson, totalBooks) ->
-                            driveBackupClient.uploadBackup(accessToken, mergedJson, knownFileId = remote.fileId)
-                                .onSuccess {
-                                    repository.setLastDriveBackupAt(System.currentTimeMillis())
-                                    snackbarHostState.showSnackbar("Backup automático ativado e mesclado ($totalBooks livros)!")
-                                }
-                                .onFailure { err ->
-                                    snackbarHostState.showSnackbar("Automático ativado, mas o envio inicial falhou: ${err.message}")
-                                }
-                        }.onFailure { err ->
-                            snackbarHostState.showSnackbar("Automático ativado, mas erro ao mesclar: ${err.message}")
-                        }
-                    }
-                }
-                PendingDriveAction.RESTORE -> {
-                    driveBackupClient.downloadBackup(accessToken)
-                        .onSuccess { rawJson ->
-                            repository.importBackupJson(rawJson)
-                                .onSuccess { count ->
-                                    snackbarHostState.showSnackbar("Restaurado do Google Drive: $count livros.")
-                                }
-                                .onFailure { err ->
-                                    snackbarHostState.showSnackbar("Arquivo inválido: ${err.message}")
-                                }
-                        }
-                        .onFailure { err ->
-                            snackbarHostState.showSnackbar("Erro ao restaurar: ${err.message}")
-                        }
+            } finally {
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    isDriveBusy = false
+                    pendingDriveAction = null
                 }
             }
-            isDriveBusy = false
-            pendingDriveAction = null
+            scope.launch {
+                snackbarHostState.showSnackbar(resultMessage)
+            }
         }
     }
 
@@ -201,6 +232,7 @@ fun SettingsScreen(
                 if (!token.isNullOrBlank()) {
                     executeDriveAction(action, token, email)
                 } else {
+                    isDriveBusy = false
                     pendingDriveAction = null
                     scope.launch {
                         snackbarHostState.showSnackbar("Google não retornou o token de acesso (tente novamente).")
@@ -208,12 +240,14 @@ fun SettingsScreen(
                 }
             }.onFailure { err ->
                 Log.e("EstanteDrive", "getAuthorizationResultFromIntent failed", err)
+                isDriveBusy = false
                 pendingDriveAction = null
                 scope.launch {
                     snackbarHostState.showSnackbar("Falha na autorização Google: ${err.message}")
                 }
             }
         } else {
+            isDriveBusy = false
             pendingDriveAction = null
             scope.launch {
                 val msg = if (activityResult.resultCode == Activity.RESULT_CANCELED) {
@@ -227,7 +261,8 @@ fun SettingsScreen(
     }
 
     fun startDriveAction(action: PendingDriveAction, forceAccountPicker: Boolean = false) {
-        if (isDriveBusy) return
+        if (isDriveBusy || csvImportProgress != null) return
+        isDriveBusy = true
         pendingDriveAction = action
         val builder = AuthorizationRequest.builder()
             .setRequestedScopes(listOf(Scope(GoogleDriveBackupClient.DRIVE_APPDATA_SCOPE)))
@@ -242,8 +277,15 @@ fun SettingsScreen(
                 if (result.hasResolution()) {
                     val intentSender = result.pendingIntent?.intentSender
                     if (intentSender != null) {
-                        driveAuthLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+                        val launched = runCatching {
+                            driveAuthLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+                        }.isSuccess
+                        if (!launched) {
+                            isDriveBusy = false
+                            pendingDriveAction = null
+                        }
                     } else {
+                        isDriveBusy = false
                         pendingDriveAction = null
                     }
                 } else {
@@ -252,17 +294,23 @@ fun SettingsScreen(
                     if (!token.isNullOrBlank()) {
                         executeDriveAction(action, token, email)
                     } else {
+                        isDriveBusy = false
                         pendingDriveAction = null
                     }
                 }
             }
             .addOnFailureListener { err ->
+                isDriveBusy = false
                 pendingDriveAction = null
                 scope.launch {
                     snackbarHostState.showSnackbar(
                         "Erro ao conectar ao Google Drive. Verifique a credencial OAuth Android no Google Cloud (${err.message})."
                     )
                 }
+            }
+            .addOnCanceledListener {
+                isDriveBusy = false
+                pendingDriveAction = null
             }
     }
 
@@ -291,18 +339,15 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            scope.launch {
-                runCatching {
-                    val rawJson = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                            ?: error("Não foi possível ler o arquivo")
-                    }
+            appScope.launch {
+                val msg = runCatching {
+                    val rawJson = withContext(Dispatchers.IO) { readUriTextSafely(uri) }
                     repository.importBackupJson(rawJson).getOrThrow()
-                }.onSuccess { count ->
-                    snackbarHostState.showSnackbar("Backup restaurado: $count livros importados.")
-                }.onFailure { err ->
-                    snackbarHostState.showSnackbar("Erro ao importar backup: ${err.message}")
-                }
+                }.fold(
+                    onSuccess = { count -> "Backup restaurado: $count livros importados." },
+                    onFailure = { err -> "Erro ao importar backup: ${err.message}" }
+                )
+                scope.launch { snackbarHostState.showSnackbar(msg) }
             }
         }
     }
@@ -332,40 +377,48 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            scope.launch {
-                csvImportProgress = "Lendo arquivo CSV..."
+            appScope.launch {
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    csvImportProgress = "Lendo arquivo CSV..."
+                }
                 val importResult = runCatching {
-                    val rawCsv = withContext(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                            ?: error("Não foi possível ler o arquivo CSV")
-                    }
+                    val rawCsv = withContext(Dispatchers.IO) { readUriTextSafely(uri) }
                     repository.importFromCsv(rawCsv).getOrThrow()
                 }
 
-                importResult.onSuccess { summary ->
-                    val parts = buildList {
-                        if (summary.addedCount > 0) add("${summary.addedCount} novos")
-                        if (summary.updatedCount > 0) add("${summary.updatedCount} atualizados")
-                        if (summary.skippedCount > 0) add("${summary.skippedCount} já existentes")
-                    }.joinToString(", ")
+                val msg = importResult.fold(
+                    onSuccess = { summary ->
+                        val parts = buildList {
+                            if (summary.addedCount > 0) add("${summary.addedCount} novos")
+                            if (summary.updatedCount > 0) add("${summary.updatedCount} atualizados")
+                            if (summary.skippedCount > 0) add("${summary.skippedCount} já existentes")
+                        }.joinToString(", ")
 
-                    if (summary.importedBookIds.isNotEmpty()) {
-                        csvImportProgress = "Buscando capas e páginas (0/${summary.importedBookIds.size})..."
-                        runCatching {
-                            repository.enrichImportedBooks(
-                                bookIds = summary.importedBookIds,
-                                lookupService = lookupService
-                            ) { done, total ->
-                                csvImportProgress = "Buscando capas e páginas ($done/$total)..."
+                        if (summary.importedBookIds.isNotEmpty()) {
+                            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                csvImportProgress = "Buscando capas e páginas (0/${summary.importedBookIds.size})..."
+                            }
+                            runCatching {
+                                repository.enrichImportedBooks(
+                                    bookIds = summary.importedBookIds,
+                                    lookupService = lookupService
+                                ) { done, total ->
+                                    appScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                                        csvImportProgress = "Buscando capas e páginas ($done/$total)..."
+                                    }
+                                }
                             }
                         }
+                        "Skoob/CSV importado: ${parts.ifBlank { "nenhuma alteração" }}."
+                    },
+                    onFailure = { err ->
+                        "Erro ao importar CSV: ${err.message}"
                     }
+                )
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
                     csvImportProgress = null
-                    snackbarHostState.showSnackbar("Skoob/CSV importado: ${parts.ifBlank { "nenhuma alteração" }}.")
-                }.onFailure { err ->
-                    csvImportProgress = null
-                    snackbarHostState.showSnackbar("Erro ao importar CSV: ${err.message}")
                 }
+                scope.launch { snackbarHostState.showSnackbar(msg) }
             }
         }
     }
@@ -646,9 +699,9 @@ fun SettingsScreen(
                                 Text(
                                     text = "Trocar conta",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = if (isDriveBusy) ext.mutedText else MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.clickable {
+                                    modifier = Modifier.clickable(enabled = !isDriveBusy && csvImportProgress == null) {
                                         scope.launch {
                                             repository.setDriveAccountEmail(null)
                                             startDriveAction(PendingDriveAction.UPLOAD, forceAccountPicker = true)
@@ -781,12 +834,16 @@ fun SettingsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             SettingsActionPill(
                                 label = "Importar",
+                                enabled = !isDriveBusy && csvImportProgress == null,
                                 onClick = {
-                                    importLauncher.launch(arrayOf("application/json", "text/plain"))
+                                    importLauncher.launch(
+                                        arrayOf("application/json", "application/octet-stream", "text/plain")
+                                    )
                                 }
                             )
                             SettingsActionPill(
                                 label = "Exportar",
+                                enabled = !isDriveBusy && csvImportProgress == null,
                                 onClick = {
                                     exportLauncher.launch("estante-backup-${LocalDate.now()}.json")
                                 }

@@ -166,19 +166,48 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun recordDeletedBookTombstone(bookKey: String, deletedAt: Long = System.currentTimeMillis()) {
-        val current = getDeletedBookTombstones().toMutableMap()
-        val existing = current[bookKey] ?: 0L
-        if (deletedAt > existing) {
-            current[bookKey] = deletedAt
-            setDeletedBookTombstones(current)
+        context.dataStore.edit { prefs ->
+            val current = decodeTombstones(prefs[Keys.DELETED_BOOK_TOMBSTONES]).toMutableMap()
+            val existing = current[bookKey] ?: 0L
+            if (deletedAt > existing) {
+                current[bookKey] = deletedAt
+                prefs[Keys.DELETED_BOOK_TOMBSTONES] = tombstoneJson.encodeToString(tombstoneSerializer, current)
+            }
+        }
+    }
+
+    suspend fun recordDeletedBookTombstones(entries: Map<String, Long>) {
+        if (entries.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = decodeTombstones(prefs[Keys.DELETED_BOOK_TOMBSTONES]).toMutableMap()
+            var changed = false
+            entries.forEach { (key, deletedAt) ->
+                val existing = current[key] ?: 0L
+                if (deletedAt > existing) {
+                    current[key] = deletedAt
+                    changed = true
+                }
+            }
+            if (changed) {
+                prefs[Keys.DELETED_BOOK_TOMBSTONES] = tombstoneJson.encodeToString(tombstoneSerializer, current)
+            }
         }
     }
 
     suspend fun clearDeletedBookTombstone(bookKey: String) {
-        val current = getDeletedBookTombstones()
-        if (bookKey in current) {
-            setDeletedBookTombstones(current - bookKey)
+        context.dataStore.edit { prefs ->
+            val current = decodeTombstones(prefs[Keys.DELETED_BOOK_TOMBSTONES])
+            if (bookKey in current) {
+                prefs[Keys.DELETED_BOOK_TOMBSTONES] = tombstoneJson.encodeToString(tombstoneSerializer, current - bookKey)
+            }
         }
+    }
+
+    private fun decodeTombstones(raw: String?): Map<String, Long> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            tombstoneJson.decodeFromString(tombstoneSerializer, raw)
+        }.getOrDefault(emptyMap())
     }
 
     companion object {

@@ -11,11 +11,17 @@ import com.carlos.estante.data.local.EstanteDatabase
 import com.carlos.estante.data.local.UserPreferencesRepository
 import com.carlos.estante.data.remote.BookLookupService
 import com.carlos.estante.data.repository.BookRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
 
 class EstanteApplication : Application(), ImageLoaderFactory {
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val database: EstanteDatabase by lazy { EstanteDatabase.getInstance(this) }
     val preferencesRepository: UserPreferencesRepository by lazy { UserPreferencesRepository(this) }
     val bookRepository: BookRepository by lazy {
@@ -62,6 +68,29 @@ class EstanteApplication : Application(), ImageLoaderFactory {
             repository = bookRepository,
             driveBackupClient = driveBackupClient
         )
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Run Drive auto-sync at application scope so screen rotations never cancel uploads
+        applicationScope.launch {
+            runCatching { autoDriveBackupCoordinator.observeAndSync() }
+        }
+        // Quietly backfill missing covers and page counts once per app process start
+        applicationScope.launch {
+            runCatching {
+                val savedBooks = bookRepository.observeAllBooks().first()
+                val needsEnrichment = savedBooks.filter { book ->
+                    book.coverUrl.isNullOrBlank() || (!book.isAudiobook && book.totalPages <= 0)
+                }
+                if (needsEnrichment.isNotEmpty()) {
+                    bookRepository.enrichImportedBooks(
+                        bookIds = needsEnrichment.map { it.id },
+                        lookupService = bookLookupService
+                    )
+                }
+            }
+        }
     }
 
     override fun newImageLoader(): ImageLoader {

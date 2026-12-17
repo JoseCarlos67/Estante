@@ -425,18 +425,25 @@ fun SearchBookScreen(
                                         if (isSaving) return@ExpandedEditionCard
                                         isSaving = true
                                         scope.launch {
-                                            when (
-                                                val res = repository.addBook(
-                                                    item.toBookEntity(format = selectedFormat, status = status)
-                                                )
-                                            ) {
-                                                is AddBookResult.Added -> onBookAdded(res.bookId)
-                                                is AddBookResult.Duplicate -> {
-                                                    isSaving = false
-                                                    snackbarHostState.showSnackbar(
-                                                        "\"${res.existingBook.title}\" já está na sua estante."
+                                            try {
+                                                when (
+                                                    val res = repository.addBook(
+                                                        item.toBookEntity(format = selectedFormat, status = status)
                                                     )
+                                                ) {
+                                                    is AddBookResult.Added -> onBookAdded(res.bookId)
+                                                    is AddBookResult.Duplicate -> {
+                                                        isSaving = false
+                                                        snackbarHostState.showSnackbar(
+                                                            "\"${res.existingBook.title}\" já está na sua estante."
+                                                        )
+                                                    }
                                                 }
+                                            } catch (err: Throwable) {
+                                                isSaving = false
+                                                snackbarHostState.showSnackbar(
+                                                    "Erro ao salvar livro: ${err.message}"
+                                                )
                                             }
                                         }
                                     }

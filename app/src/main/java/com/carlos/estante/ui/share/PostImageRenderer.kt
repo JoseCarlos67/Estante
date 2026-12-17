@@ -558,6 +558,9 @@ object PostImageRenderer {
         val r = (radius / 2).coerceIn(1, 14)
         val pixels = IntArray(smallW * smallH)
         scaled.getPixels(pixels, 0, smallW, 0, 0, smallW, smallH)
+        if (scaled != source) {
+            scaled.recycle()
+        }
         val temp = IntArray(smallW * smallH)
 
         repeat(2) {
@@ -609,6 +612,13 @@ object PostImageRenderer {
 
     suspend fun saveToShareCache(context: Context, bitmap: Bitmap): Uri = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "shared_posts").apply { mkdirs() }
+        // Prune old cached shares so disk cache stays bounded
+        dir.listFiles()
+            ?.filter { it.name.startsWith("estante_post_") }
+            ?.sortedByDescending { it.lastModified() }
+            ?.drop(5)
+            ?.forEach { runCatching { it.delete() } }
+
         val file = File(dir, "estante_post_${System.currentTimeMillis()}.png")
         FileOutputStream(file).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
@@ -621,27 +631,46 @@ object PostImageRenderer {
             runCatching {
                 val safeName = titleSlug.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(32)
                 val filename = "Estante_${safeName}_${System.currentTimeMillis()}.png"
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, filename)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
                         put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Estante")
                         put(MediaStore.Images.Media.IS_PENDING, 1)
                     }
-                }
-                val resolver = context.contentResolver
-                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: error("Não foi possível salvar na galeria")
+                    val resolver = context.contentResolver
+                    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: error("Não foi possível salvar na galeria")
 
-                resolver.openOutputStream(uri)?.use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                } ?: error("Erro ao gravar arquivo PNG")
+                    try {
+                        resolver.openOutputStream(uri)?.use { out ->
+                            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                                error("Falha ao codificar imagem PNG")
+                            }
+                        } ?: error("Erro ao gravar arquivo PNG")
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    values.clear()
-                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                    resolver.update(uri, values, null, null)
+                        values.clear()
+                        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                        resolver.update(uri, values, null, null)
+                    } catch (e: Throwable) {
+                        runCatching { resolver.delete(uri, null, null) }
+                        throw e
+                    }
+                } else {
+                    // Android 8-9: save inside app-scoped Pictures dir (requires no WRITE_EXTERNAL_STORAGE)
+                    val dir = File(
+                        context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir,
+                        "Estante"
+                    ).apply { mkdirs() }
+                    val file = File(dir, filename)
+                    FileOutputStream(file).use { out ->
+                        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                            error("Falha ao codificar imagem PNG")
+                        }
+                    }
                 }
+                Unit
             }
         }
 }

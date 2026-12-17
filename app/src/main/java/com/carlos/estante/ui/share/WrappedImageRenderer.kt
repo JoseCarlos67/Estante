@@ -45,10 +45,15 @@ object WrappedImageRenderer {
                 loadBitmap(context, book.coverUrl)
             }
             val bitmap = renderBitmap(stats, coverBitmaps, accentColor)
-            val cacheDir = File(context.cacheDir, "shared_posts").apply { mkdirs() }
-            val outFile = File(cacheDir, "estante_retrospectiva_${stats.year}.png")
-            FileOutputStream(outFile).use { stream ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            val outFile = try {
+                val cacheDir = File(context.cacheDir, "shared_posts").apply { mkdirs() }
+                File(cacheDir, "estante_retrospectiva_${stats.year}.png").also { file ->
+                    FileOutputStream(file).use { stream ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                    }
+                }
+            } finally {
+                bitmap.recycle()
             }
             val uri = FileProvider.getUriForFile(
                 context,
@@ -59,20 +64,24 @@ object WrappedImageRenderer {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_TEXT, "Minha retrospectiva de leitura ${stats.year} no Estante!")
+                clipData = android.content.ClipData.newRawUri("Retrospectiva Estante", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(intent, "Compartilhar Retrospectiva ${stats.year}")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(chooser)
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                context.startActivity(chooser)
+            }
         }
     }
 
     private suspend fun loadBitmap(context: Context, url: String?): Bitmap? {
         if (url.isNullOrBlank()) return null
         return runCatching {
-            val loader = ImageLoader(context)
+            val loader = coil.Coil.imageLoader(context)
             val request = ImageRequest.Builder(context)
                 .data(url)
+                .size(400, 600)
                 .allowHardware(false)
                 .build()
             val result = loader.execute(request)
@@ -220,8 +229,19 @@ object WrappedImageRenderer {
                 textAlign = Paint.Align.RIGHT
             }
             stats.topAuthors.take(3).forEachIndexed { idx, (author, count) ->
-                canvas.drawText("${idx + 1}. $author", pad, cursorY, itemPaint)
                 val suffix = if (count == 1) "1 livro" else "$count livros"
+                val maxAuthorWidth = (width - pad * 2f) - countPaint.measureText(suffix) - 24f
+                val rawLabel = "${idx + 1}. $author"
+                val fittedLabel = if (itemPaint.measureText(rawLabel) <= maxAuthorWidth) {
+                    rawLabel
+                } else {
+                    var end = rawLabel.length
+                    while (end > 4 && itemPaint.measureText(rawLabel.substring(0, end) + "…") > maxAuthorWidth) {
+                        end--
+                    }
+                    rawLabel.substring(0, end).trimEnd() + "…"
+                }
+                canvas.drawText(fittedLabel, pad, cursorY, itemPaint)
                 canvas.drawText(suffix, width - pad, cursorY, countPaint)
                 cursorY += 54f
             }

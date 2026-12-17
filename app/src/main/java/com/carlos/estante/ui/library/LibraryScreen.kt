@@ -1297,7 +1297,7 @@ private fun QuickProgressNoteDialog(
                             )
                             OutlinedTextField(
                                 value = minsInput,
-                                onValueChange = { minsInput = it.filter { c -> c.isDigit() } },
+                                onValueChange = { minsInput = it.filter { c -> c.isDigit() }.take(4) },
                                 label = { Text("Minutos") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
@@ -1309,7 +1309,7 @@ private fun QuickProgressNoteDialog(
                     } else {
                         OutlinedTextField(
                             value = pageInput,
-                            onValueChange = { pageInput = it.filter { c -> c.isDigit() } },
+                            onValueChange = { pageInput = it.filter { c -> c.isDigit() }.take(6) },
                             label = {
                                 Text(if (book.totalPages > 0) "Página atual (de ${book.totalPages})" else "Página atual")
                             },
@@ -1323,7 +1323,21 @@ private fun QuickProgressNoteDialog(
                 } else {
                     OutlinedTextField(
                         value = percentInput,
-                        onValueChange = { percentInput = it.filter { c -> c.isDigit() || c == '.' } },
+                        onValueChange = { raw ->
+                            val normalized = raw.replace(',', '.')
+                            val filtered = buildString {
+                                var dotSeen = false
+                                for (c in normalized) {
+                                    if (c.isDigit()) {
+                                        append(c)
+                                    } else if (c == '.' && !dotSeen) {
+                                        append(c)
+                                        dotSeen = true
+                                    }
+                                }
+                            }.take(6)
+                            percentInput = filtered
+                        },
                         label = { Text(if (book.isAudiobook) "Porcentagem ouvida (0 a 100)" else "Porcentagem lida (0 a 100)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,

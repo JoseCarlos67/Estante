@@ -60,13 +60,16 @@ data class BookEntity(
     val progressFraction: Float
         get() = when {
             status == ReadingStatus.READ -> 1f
-            isAudiobook && totalDurationMinutes > 0 ->
+            isAudiobook -> if (totalDurationMinutes > 0) {
                 (currentDurationMinutes.toFloat() / totalDurationMinutes.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
             totalPages > 0 ->
                 (currentPage.toFloat() / totalPages.toFloat()).coerceIn(0f, 1f)
             else -> 0f
         }
 
     val progressPercent: Int
-        get() = (progressFraction * 100f).toInt()
+        get() = kotlin.math.round(progressFraction * 100f).toInt().coerceIn(0, 100)
 }

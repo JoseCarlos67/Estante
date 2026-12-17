@@ -38,12 +38,12 @@ class BookLookupService(
      * Searches by ISBN (if the query is a valid ISBN-10 or ISBN-13) or by title/author.
      */
     suspend fun search(query: String): Result<List<BookSearchResult>> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val trimmed = query.trim()
-            if (trimmed.isEmpty()) return@runCatching emptyList()
+            if (trimmed.isEmpty()) return@withContext Result.success(emptyList())
 
             val normalizedIsbn = StatusTransitionHelper.normalizeIsbn(trimmed)
-            if (normalizedIsbn != null) {
+            val result = if (normalizedIsbn != null) {
                 lookupByIsbn(normalizedIsbn).getOrThrow()
             } else {
                 coroutineScope {
@@ -65,6 +65,11 @@ class BookLookupService(
                     merged.take(20)
                 }
             }
+            Result.success(result)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
     }
 
@@ -74,9 +79,9 @@ class BookLookupService(
      * merging the best cover and page count automatically.
      */
     suspend fun lookupByIsbn(rawIsbn: String): Result<List<BookSearchResult>> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val isbn = StatusTransitionHelper.normalizeIsbn(rawIsbn) ?: rawIsbn.trim()
-            isbnCache[isbn]?.let { return@runCatching it }
+            isbnCache[isbn]?.let { return@withContext Result.success(it) }
 
             val results = mutableListOf<BookSearchResult>()
 
@@ -121,15 +126,17 @@ class BookLookupService(
                 )
             }
 
-            googleResults.forEach { item ->
+            googleResults.forEachIndexed { index, item ->
                 if (results.none { it.isbn == item.isbn && it.title.equals(item.title, ignoreCase = true) }) {
+                    val allowNetworkFallback = index < 3
                     val resolvedCover = item.coverUrl?.takeIf { it.isNotBlank() }
                         ?: openLibraryBook?.coverUrl?.takeIf { it.isNotBlank() }
-                        ?: resolveCoverUrlInternal(item.isbn ?: isbn, item.title)
+                        ?: if (allowNetworkFallback) resolveCoverUrlInternal(item.isbn ?: isbn, item.title) else null
                     val resolvedPages = when {
                         item.totalPages > 0 -> item.totalPages
                         (openLibraryBook?.totalPages ?: 0) > 0 -> openLibraryBook!!.totalPages
-                        else -> resolvePageCountInternal(item.isbn ?: isbn, item.title, item.authors)
+                        allowNetworkFallback -> resolvePageCountInternal(item.isbn ?: isbn, item.title, item.authors)
+                        else -> 0
                     }
                     results.add(item.copy(coverUrl = resolvedCover, totalPages = resolvedPages))
                 }
@@ -149,7 +156,11 @@ class BookLookupService(
             if (results.isNotEmpty() && isbnCache.size < MAX_CACHE_ENTRIES) {
                 isbnCache[isbn] = results
             }
-            results
+            Result.success(results)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
     }
 
@@ -222,16 +233,19 @@ class BookLookupService(
             .ifBlank { rawTitle.trim() }
     }
 
-    private fun fetchOpenLibraryPagesByQuery(query: String): Int? {
+    private fun fetchOpenLibraryPagesByQuery(query: String): Int? = runCatching {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val url = "https://openlibrary.org/search.json?q=$encoded&fields=title,number_of_pages_median&limit=5"
-        val body = executeGet(url) ?: return null
-        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
-        val docs = root["docs"]?.jsonArray ?: return null
-        return docs.firstNotNullOfOrNull { doc ->
-            doc.jsonObject["number_of_pages_median"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 }
+        val body = executeGet(url) ?: return@runCatching null
+        val root = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching null
+        val docs = root["docs"] as? kotlinx.serialization.json.JsonArray ?: return@runCatching null
+        docs.firstNotNullOfOrNull { doc ->
+            (doc as? JsonObject)?.get("number_of_pages_median")
+                ?.let { it as? kotlinx.serialization.json.JsonPrimitive }
+                ?.intOrNull
+                ?.takeIf { it > 0 }
         }
-    }
+    }.getOrNull()
 
     private fun resolveCoverUrlInternal(
         isbn: String?,
@@ -267,29 +281,33 @@ class BookLookupService(
         return null
     }
 
-    private fun fetchOpenLibraryCoverByQuery(query: String): String? {
+    private fun fetchOpenLibraryCoverByQuery(query: String): String? = runCatching {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val url = "https://openlibrary.org/search.json?q=$encoded&limit=5"
-        val body = executeGet(url) ?: return null
-        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
-        val docs = root["docs"]?.jsonArray ?: return null
+        val body = executeGet(url) ?: return@runCatching null
+        val root = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching null
+        val docs = root["docs"] as? kotlinx.serialization.json.JsonArray ?: return@runCatching null
         val coverId = docs.firstNotNullOfOrNull { doc ->
-            doc.jsonObject["cover_i"]?.jsonPrimitive?.intOrNull
-        } ?: return null
-        return "https://covers.openlibrary.org/b/id/$coverId-L.jpg"
-    }
+            (doc as? JsonObject)?.get("cover_i")
+                ?.let { it as? kotlinx.serialization.json.JsonPrimitive }
+                ?.intOrNull
+        } ?: return@runCatching null
+        "https://covers.openlibrary.org/b/id/$coverId-L.jpg"
+    }.getOrNull()
 
-    private fun fetchOpenLibraryCoverByTitle(title: String): String? {
+    private fun fetchOpenLibraryCoverByTitle(title: String): String? = runCatching {
         val encoded = URLEncoder.encode(title, "UTF-8")
         val url = "https://openlibrary.org/search.json?title=$encoded&limit=5"
-        val body = executeGet(url) ?: return null
-        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
-        val docs = root["docs"]?.jsonArray ?: return null
+        val body = executeGet(url) ?: return@runCatching null
+        val root = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching null
+        val docs = root["docs"] as? kotlinx.serialization.json.JsonArray ?: return@runCatching null
         val coverId = docs.firstNotNullOfOrNull { doc ->
-            doc.jsonObject["cover_i"]?.jsonPrimitive?.intOrNull
-        } ?: return null
-        return "https://covers.openlibrary.org/b/id/$coverId-L.jpg"
-    }
+            (doc as? JsonObject)?.get("cover_i")
+                ?.let { it as? kotlinx.serialization.json.JsonPrimitive }
+                ?.intOrNull
+        } ?: return@runCatching null
+        "https://covers.openlibrary.org/b/id/$coverId-L.jpg"
+    }.getOrNull()
 
     private fun searchOpenLibrary(query: String): List<BookSearchResult> {
         val exact = executeOpenLibrarySearch(query)
@@ -316,35 +334,35 @@ class BookLookupService(
         return combined
     }
 
-    private fun executeOpenLibrarySearch(query: String): List<BookSearchResult> {
+    private fun executeOpenLibrarySearch(query: String): List<BookSearchResult> = runCatching {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val fields = "title,author_name,isbn,publisher,first_publish_year,number_of_pages_median,cover_i"
         val url = "https://openlibrary.org/search.json?q=$encoded&fields=$fields&limit=12"
-        val body = executeGet(url) ?: return emptyList()
-        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return emptyList()
-        val docs = root["docs"]?.jsonArray ?: return emptyList()
+        val body = executeGet(url) ?: return@runCatching emptyList()
+        val root = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching emptyList()
+        val docs = root["docs"] as? kotlinx.serialization.json.JsonArray ?: return@runCatching emptyList()
 
-        return docs.mapNotNull { elem ->
-            val obj = elem.jsonObject
-            val title = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        docs.mapNotNull { elem ->
+            val obj = elem as? JsonObject ?: return@mapNotNull null
+            val title = (obj["title"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim().orEmpty()
             if (title.isEmpty()) return@mapNotNull null
 
-            val authors = obj["author_name"]?.jsonArray
-                ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+            val authors = (obj["author_name"] as? kotlinx.serialization.json.JsonArray)
+                ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
                 ?.joinToString(", ")
                 .orEmpty()
                 .ifBlank { "Autor desconhecido" }
 
-            val isbn = obj["isbn"]?.jsonArray
-                ?.mapNotNull { it.jsonPrimitive.contentOrNull }
+            val isbn = (obj["isbn"] as? kotlinx.serialization.json.JsonArray)
+                ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
                 ?.firstOrNull { it.length == 13 || it.length == 10 }
                 ?.let { StatusTransitionHelper.normalizeIsbn(it) ?: it }
 
-            val publisher = obj["publisher"]?.jsonArray
-                ?.firstOrNull()?.jsonPrimitive?.contentOrNull
-            val year = obj["first_publish_year"]?.jsonPrimitive?.intOrNull?.toString()
-            val pages = obj["number_of_pages_median"]?.jsonPrimitive?.intOrNull ?: 0
-            val coverId = obj["cover_i"]?.jsonPrimitive?.intOrNull
+            val publisher = (obj["publisher"] as? kotlinx.serialization.json.JsonArray)
+                ?.firstOrNull()?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.contentOrNull
+            val year = (obj["first_publish_year"] as? kotlinx.serialization.json.JsonPrimitive)?.intOrNull?.toString()
+            val pages = (obj["number_of_pages_median"] as? kotlinx.serialization.json.JsonPrimitive)?.intOrNull ?: 0
+            val coverId = (obj["cover_i"] as? kotlinx.serialization.json.JsonPrimitive)?.intOrNull
             val coverUrl = coverId?.let { "https://covers.openlibrary.org/b/id/$it-L.jpg" }
 
             BookSearchResult(
@@ -359,7 +377,7 @@ class BookLookupService(
                 source = "Open Library"
             )
         }
-    }
+    }.getOrDefault(emptyList())
 
     private fun fetchBrasilApi(isbn: String): BookSearchResult? {
         val url = "https://brasilapi.com.br/api/isbn/v1/$isbn"
@@ -418,35 +436,36 @@ class BookLookupService(
         }
     }
 
-    private fun fetchOpenLibrary(isbn: String): BookSearchResult? {
+    private fun fetchOpenLibrary(isbn: String): BookSearchResult? = runCatching {
         val key = "ISBN:$isbn"
         val url = "https://openlibrary.org/api/books?bibkeys=$key&format=json&jscmd=data"
-        val body = executeGet(url) ?: return null
-        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
-        val bookObj: JsonObject = root[key]?.jsonObject ?: return null
+        val body = executeGet(url) ?: return@runCatching null
+        val root = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching null
+        val bookObj: JsonObject = root[key] as? JsonObject ?: return@runCatching null
 
-        val title = bookObj["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        if (title.isEmpty()) return null
+        val title = (bookObj["title"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        if (title.isEmpty()) return@runCatching null
 
-        val authors = bookObj["authors"]?.jsonArray
-            ?.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }
+        val authors = (bookObj["authors"] as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { (it as? JsonObject)?.get("name")?.let { n -> n as? kotlinx.serialization.json.JsonPrimitive }?.contentOrNull }
             ?.joinToString(", ")
             .orEmpty()
             .ifBlank { "Autor desconhecido" }
 
-        val publisher = bookObj["publishers"]?.jsonArray
-            ?.firstOrNull()?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
+        val publisher = (bookObj["publishers"] as? kotlinx.serialization.json.JsonArray)
+            ?.firstOrNull()?.let { it as? JsonObject }?.get("name")
+            ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.contentOrNull
 
-        val publishDate = bookObj["publish_date"]?.jsonPrimitive?.contentOrNull
+        val publishDate = (bookObj["publish_date"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
         val yearRegex = Regex("\\b(19|20)\\d{2}\\b")
         val year = publishDate?.let { yearRegex.find(it)?.value }
 
-        val pages = bookObj["number_of_pages"]?.jsonPrimitive?.intOrNull ?: 0
-        val cover = bookObj["cover"]?.jsonObject?.let { c ->
-            (c["large"] ?: c["medium"] ?: c["small"])?.jsonPrimitive?.contentOrNull
+        val pages = (bookObj["number_of_pages"] as? kotlinx.serialization.json.JsonPrimitive)?.intOrNull ?: 0
+        val cover = (bookObj["cover"] as? JsonObject)?.let { c ->
+            ((c["large"] ?: c["medium"] ?: c["small"]) as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
         }?.toHttpsUrl()
 
-        return BookSearchResult(
+        BookSearchResult(
             title = title,
             authors = authors,
             isbn = isbn,
@@ -457,7 +476,7 @@ class BookLookupService(
             description = null,
             source = "Open Library"
         )
-    }
+    }.getOrNull()
 
     private fun urlExists(url: String): Boolean {
         val request = Request.Builder()

@@ -55,7 +55,7 @@ class GoogleDriveBackupClient(
         runCatching {
             val query = URLEncoder.encode("name='$BACKUP_FILE_NAME' and trashed=false", "UTF-8")
             val url = "https://www.googleapis.com/drive/v3/files" +
-                "?spaces=appDataFolder&q=$query&fields=files(id,name,modifiedTime)&pageSize=1"
+                "?spaces=appDataFolder&q=$query&orderBy=modifiedTime+desc&fields=files(id,name,modifiedTime)&pageSize=1"
 
             val request = Request.Builder()
                 .url(url)
@@ -89,7 +89,11 @@ class GoogleDriveBackupClient(
         runCatching {
             val fileId = knownFileId ?: findBackupFile(accessToken).getOrThrow()?.fileId
             if (fileId != null) {
-                updateExistingFile(accessToken, fileId, backupJson)
+                val updated = updateExistingFile(accessToken, fileId, backupJson)
+                if (!updated) {
+                    // File was deleted remotely (404) — create a fresh backup file
+                    createNewFile(accessToken, backupJson)
+                }
             } else {
                 createNewFile(accessToken, backupJson)
             }
@@ -152,7 +156,7 @@ class GoogleDriveBackupClient(
         throw lastError ?: IllegalStateException("Falha ao baixar backup")
     }
 
-    private fun updateExistingFile(accessToken: String, fileId: String, content: String) {
+    private fun updateExistingFile(accessToken: String, fileId: String, content: String): Boolean {
         val url = "https://www.googleapis.com/upload/drive/v3/files/$fileId?uploadType=media"
         val requestBody = content.toRequestBody("application/json; charset=utf-8".toMediaType())
         val request = Request.Builder()
@@ -161,12 +165,24 @@ class GoogleDriveBackupClient(
             .patch(requestBody)
             .build()
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                val body = response.body?.string().orEmpty()
-                error("Falha ao atualizar backup (${response.code}): ${extractErrorMessage(body)}")
+        var lastError: Throwable? = null
+        repeat(2) { attempt ->
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) return true
+                    if (response.code == 404) return false
+                    val body = response.body?.string().orEmpty()
+                    if (response.code !in 500..599 || attempt == 1) {
+                        error("Falha ao atualizar backup (${response.code}): ${extractErrorMessage(body)}")
+                    }
+                }
+            } catch (e: java.io.IOException) {
+                lastError = e
+                if (attempt == 1) throw e
             }
+            sleepRetryBackoff(lastError)
         }
+        throw lastError ?: IllegalStateException("Falha ao atualizar backup")
     }
 
     private fun createNewFile(accessToken: String, content: String) {
@@ -191,11 +207,31 @@ class GoogleDriveBackupClient(
             .post(requestBody)
             .build()
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                val body = response.body?.string().orEmpty()
-                error("Falha ao criar backup (${response.code}): ${extractErrorMessage(body)}")
+        var lastError: Throwable? = null
+        repeat(2) { attempt ->
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) return
+                    val body = response.body?.string().orEmpty()
+                    if (response.code !in 500..599 || attempt == 1) {
+                        error("Falha ao criar backup (${response.code}): ${extractErrorMessage(body)}")
+                    }
+                }
+            } catch (e: java.io.IOException) {
+                lastError = e
+                if (attempt == 1) throw e
             }
+            sleepRetryBackoff(lastError)
+        }
+        throw lastError ?: IllegalStateException("Falha ao criar backup")
+    }
+
+    private fun sleepRetryBackoff(lastError: Throwable?) {
+        try {
+            Thread.sleep(300L)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw lastError ?: IllegalStateException("Operação interrompida")
         }
     }
 

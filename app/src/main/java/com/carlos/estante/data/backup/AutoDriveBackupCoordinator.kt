@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -53,18 +54,23 @@ class AutoDriveBackupCoordinator(
                     }
                         .distinctUntilChanged()
                         .drop(1) // Skip initial snapshot when enabled/started
+                        .filter { !isApplyingRemotePull }
                 }
             }
             .collectLatest {
-                if (isApplyingRemotePull) return@collectLatest
                 delay(DEBOUNCE_MILLIS)
-                if (isApplyingRemotePull) return@collectLatest
                 val token = fetchSilentAccessToken() ?: return@collectLatest
                 // Abort safely if Drive check/download fails (never risk overwriting remote backup)
                 val remoteResult = driveBackupClient.downloadBackupIfExists(token).getOrNull()
                     ?: return@collectLatest
-                val mergedPair = repository.mergeWithRemoteAndPrepareUpload(remoteResult.content).getOrNull()
-                    ?: return@collectLatest
+                isApplyingRemotePull = true
+                val mergedPair = try {
+                    repository.mergeWithRemoteAndPrepareUpload(remoteResult.content).getOrNull()
+                } finally {
+                    delay(300L) // Let Room flows settle from remote merge writes
+                    isApplyingRemotePull = false
+                } ?: return@collectLatest
+
                 driveBackupClient.uploadBackup(
                     accessToken = token,
                     backupJson = mergedPair.first,
@@ -85,11 +91,22 @@ class AutoDriveBackupCoordinator(
         val remoteResult = driveBackupClient.downloadBackupIfExists(token).getOrNull() ?: return
         val remoteContent = remoteResult.content ?: return
         isApplyingRemotePull = true
-        try {
-            repository.mergeWithRemoteAndPrepareUpload(remoteContent)
+        val mergedPair = try {
+            repository.mergeWithRemoteAndPrepareUpload(remoteContent).getOrNull()
         } finally {
-            delay(1_200L) // Let Room flows settle before re-enabling local change uploads
+            delay(300L)
             isApplyingRemotePull = false
+        } ?: return
+
+        // If local had pending deletions/changes not yet on Drive, push merged state back
+        if (mergedPair.first != remoteContent) {
+            driveBackupClient.uploadBackup(
+                accessToken = token,
+                backupJson = mergedPair.first,
+                knownFileId = remoteResult.fileId
+            ).onSuccess {
+                repository.setLastDriveBackupAt(System.currentTimeMillis())
+            }
         }
     }
 
@@ -114,6 +131,9 @@ class AutoDriveBackupCoordinator(
                     }
                 }
                 .addOnFailureListener {
+                    if (cont.isActive) cont.resume(null)
+                }
+                .addOnCanceledListener {
                     if (cont.isActive) cont.resume(null)
                 }
         }

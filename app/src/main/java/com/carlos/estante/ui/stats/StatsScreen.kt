@@ -87,13 +87,14 @@ fun StatsScreen(
     onBookClick: (Long) -> Unit
 ) {
     val books by repository.observeAllBooks().collectAsStateWithLifecycle(initialValue = emptyList())
-    val recentHistory by repository.observeRecentHistory().collectAsStateWithLifecycle(initialValue = emptyList())
+    val allHistory by repository.observeAllHistory().collectAsStateWithLifecycle(initialValue = emptyList())
+    val recentHistory = remember(allHistory) { allHistory.take(50) }
     val annualGoal by repository.annualReadingGoal.collectAsStateWithLifecycle(
         initialValue = UserPreferencesRepository.DEFAULT_ANNUAL_GOAL
     )
     val currentYear = remember { LocalDate.now().year }
-    val stats = remember(books, recentHistory, currentYear) {
-        StatsCalculator.calculate(books, currentYear, recentHistory)
+    val stats = remember(books, allHistory, currentYear) {
+        StatsCalculator.calculate(books, currentYear, allHistory)
     }
     val booksById = remember(books) { books.associateBy { it.id } }
 
@@ -493,11 +494,14 @@ fun StatsScreen(
                                 if (!isSharingWrapped) {
                                     isSharingWrapped = true
                                     scope.launch {
-                                        WrappedImageRenderer.renderAndShare(context, stats, primaryArgb)
-                                            .onFailure { err ->
-                                                snackbarHostState.showSnackbar("Erro ao gerar retrospectiva: ${err.message}")
-                                            }
-                                        isSharingWrapped = false
+                                        val result = try {
+                                            WrappedImageRenderer.renderAndShare(context, stats, primaryArgb)
+                                        } finally {
+                                            isSharingWrapped = false
+                                        }
+                                        result.onFailure { err ->
+                                            snackbarHostState.showSnackbar("Erro ao gerar retrospectiva: ${err.message}")
+                                        }
                                     }
                                 }
                             },

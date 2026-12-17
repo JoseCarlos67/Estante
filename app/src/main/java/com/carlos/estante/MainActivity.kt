@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -123,7 +124,7 @@ private object Routes {
     const val MANUAL_EDIT = "manual/edit/{bookId}"
 
     fun search(isbn: String? = null): String =
-        if (isbn.isNullOrBlank()) "search" else "search?isbn=$isbn"
+        if (isbn.isNullOrBlank()) "search" else "search?isbn=${android.net.Uri.encode(isbn)}"
 
     fun detail(bookId: Long): String = "detail/$bookId"
 
@@ -132,7 +133,7 @@ private object Routes {
     fun postGenerator(bookId: Long): String = "post/$bookId"
 
     fun manualAdd(isbn: String? = null): String =
-        if (isbn.isNullOrBlank()) "manual" else "manual?isbn=$isbn"
+        if (isbn.isNullOrBlank()) "manual" else "manual?isbn=${android.net.Uri.encode(isbn)}"
 
     fun manualEdit(bookId: Long): String = "manual/edit/$bookId"
 }
@@ -151,22 +152,9 @@ private fun EstanteApp(
     val currentRoute = backStackEntry?.destination?.route
     val scope = rememberCoroutineScope()
 
-    // Automatic debounced Google Drive backup when enabled
-    LaunchedEffect(Unit) {
-        autoDriveBackupCoordinator.observeAndSync()
-    }
-
-    // Quietly backfill missing covers and page counts for already-cataloged books
-    LaunchedEffect(Unit) {
-        val savedBooks = repository.observeAllBooks().first()
-        val needsEnrichment = savedBooks.filter { book ->
-            book.coverUrl.isNullOrBlank() || (!book.isAudiobook && book.totalPages <= 0)
-        }
-        if (needsEnrichment.isNotEmpty()) {
-            repository.enrichImportedBooks(
-                bookIds = needsEnrichment.map { it.id },
-                lookupService = lookupService
-            )
+    fun popBackSafely() {
+        if (navController.previousBackStackEntry != null) {
+            navController.popBackStack()
         }
     }
 
@@ -191,18 +179,22 @@ private fun EstanteApp(
                     isLibrarySelected = currentRoute == Routes.LIBRARY || currentRoute == Routes.DETAIL,
                     isHistorySelected = currentRoute == Routes.STATS,
                     onLibraryClick = {
-                        navController.navigate(Routes.LIBRARY) {
-                            popUpTo(Routes.LIBRARY) { inclusive = true }
-                            launchSingleTop = true
+                        if (currentRoute != Routes.LIBRARY) {
+                            navController.navigate(Routes.LIBRARY) {
+                                popUpTo(Routes.LIBRARY) { inclusive = false }
+                                launchSingleTop = true
+                            }
                         }
                     },
                     onAddClick = {
                         navController.navigate(Routes.search())
                     },
                     onHistoryClick = {
-                        navController.navigate(Routes.STATS) {
-                            popUpTo(Routes.LIBRARY)
-                            launchSingleTop = true
+                        if (currentRoute != Routes.STATS) {
+                            navController.navigate(Routes.STATS) {
+                                popUpTo(Routes.LIBRARY)
+                                launchSingleTop = true
+                            }
                         }
                     }
                 )
@@ -244,7 +236,9 @@ private fun EstanteApp(
                     animationSpec = tween(170)
                 ) + fadeOut(animationSpec = tween(130))
             },
-            modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
+            modifier = Modifier
+                .padding(bottom = innerPadding.calculateBottomPadding())
+                .consumeWindowInsets(innerPadding)
         ) {
             composable(Routes.LIBRARY) {
                 LibraryScreen(
@@ -282,7 +276,7 @@ private fun EstanteApp(
                             AppIconManager.applyPaletteIcon(context, palette)
                         }
                     },
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = { popBackSafely() }
                 )
             }
 
@@ -301,7 +295,7 @@ private fun EstanteApp(
                     lookupService = lookupService,
                     repository = repository,
                     initialQuery = isbn,
-                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateBack = { popBackSafely() },
                     onOpenScanner = { navController.navigate(Routes.SCANNER) },
                     onOpenManualAdd = { prefill -> navController.navigate(Routes.manualAdd(prefill)) },
                     onBookAdded = { newBookId ->
@@ -319,7 +313,7 @@ private fun EstanteApp(
                             popUpTo(Routes.SCANNER) { inclusive = true }
                         }
                     },
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = { popBackSafely() }
                 )
             }
 
@@ -331,7 +325,7 @@ private fun EstanteApp(
                 BookDetailScreen(
                     bookId = bookId,
                     repository = repository,
-                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateBack = { popBackSafely() },
                     onEditBook = { id -> navController.navigate(Routes.manualEdit(id)) },
                     onGeneratePost = { id -> navController.navigate(Routes.postGenerator(id)) },
                     onOpenCharacterMap = { id -> navController.navigate(Routes.characters(id)) }
@@ -346,7 +340,7 @@ private fun EstanteApp(
                 CharacterMapScreen(
                     bookId = bookId,
                     repository = repository,
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = { popBackSafely() }
                 )
             }
 
@@ -358,7 +352,7 @@ private fun EstanteApp(
                 PostGeneratorScreen(
                     bookId = bookId,
                     repository = repository,
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = { popBackSafely() }
                 )
             }
 
@@ -377,7 +371,7 @@ private fun EstanteApp(
                     repository = repository,
                     bookId = null,
                     prefillIsbn = isbn,
-                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateBack = { popBackSafely() },
                     onSaved = { newBookId ->
                         navController.navigate(Routes.detail(newBookId)) {
                             popUpTo(Routes.LIBRARY)
@@ -395,7 +389,7 @@ private fun EstanteApp(
                     repository = repository,
                     bookId = bookId,
                     prefillIsbn = null,
-                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateBack = { popBackSafely() },
                     onSaved = { navController.popBackStack() }
                 )
             }

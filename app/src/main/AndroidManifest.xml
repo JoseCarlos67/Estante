@@ -10,7 +10,7 @@
 
     <application
         android:name=".EstanteApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@drawable/ic_launcher_indigo"
         android:label="@string/app_name"
         android:supportsRtl="true"

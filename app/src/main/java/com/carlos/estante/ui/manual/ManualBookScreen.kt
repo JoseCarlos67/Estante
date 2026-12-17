@@ -81,21 +81,21 @@ fun ManualBookScreen(
         remember { mutableStateOf<BookEntity?>(null) }
     }
 
-    var title by remember { mutableStateOf("") }
-    var authors by remember { mutableStateOf("") }
-    var isbn by remember { mutableStateOf(prefillIsbn.orEmpty()) }
-    var publisher by remember { mutableStateOf("") }
-    var publishedYear by remember { mutableStateOf("") }
-    var totalPages by remember { mutableStateOf("") }
-    var narrator by remember { mutableStateOf("") }
-    var durationHours by remember { mutableStateOf("") }
-    var durationMinutes by remember { mutableStateOf("") }
-    var coverUrl by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var format by remember { mutableStateOf(BookFormat.PHYSICAL) }
-    var status by remember { mutableStateOf(ReadingStatus.WANT_TO_READ) }
+    var title by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var authors by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var isbn by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(prefillIsbn.orEmpty()) }
+    var publisher by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var publishedYear by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var totalPages by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var narrator by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var durationHours by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var durationMinutes by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var coverUrl by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var description by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var format by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(BookFormat.PHYSICAL) }
+    var status by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ReadingStatus.WANT_TO_READ) }
     var titleError by remember { mutableStateOf(false) }
-    var initialized by remember { mutableStateOf(false) }
+    var initialized by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var duplicateBook by remember { mutableStateOf<BookEntity?>(null) }
 
@@ -112,8 +112,26 @@ fun ManualBookScreen(
                     runCatching {
                         val coversDir = File(context.filesDir, "covers").apply { mkdirs() }
                         val destFile = File(coversDir, "cover_${System.currentTimeMillis()}.jpg")
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            destFile.outputStream().use { output -> input.copyTo(output) }
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: return@runCatching null
+                        // Downscale large gallery photos to max 1080px to avoid OOM in cover rendering
+                        val boundsOpts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+                        val maxDim = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+                        var sampleSize = 1
+                        while (maxDim / sampleSize > 1080) sampleSize *= 2
+                        val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                        val decoded = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+                        if (decoded != null) {
+                            try {
+                                destFile.outputStream().use { out ->
+                                    decoded.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+                                }
+                            } finally {
+                                decoded.recycle()
+                            }
+                        } else {
+                            destFile.writeBytes(bytes)
                         }
                         Uri.fromFile(destFile).toString()
                     }.getOrNull()
@@ -368,63 +386,82 @@ fun ManualBookScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             Button(
-                enabled = !isSaving,
+                enabled = !isSaving && (bookId == null || existingBook != null),
                 onClick = {
                     if (title.isBlank()) {
                         titleError = true
                         return@Button
                     }
                     if (isSaving) return@Button
+                    if (bookId != null && existingBook == null) return@Button
                     isSaving = true
                     scope.launch {
-                        val cleanedIsbn = isbn.trim().takeIf { it.isNotEmpty() }?.let {
-                            StatusTransitionHelper.normalizeIsbn(it) ?: it
-                        }
-                        val computedDuration = ((durationHours.toIntOrNull() ?: 0) * 60) +
-                            (durationMinutes.toIntOrNull() ?: 0)
-                        val current = existingBook
-                        if (current != null) {
-                            repository.updateBook(
-                                current.copy(
-                                    title = title.trim(),
-                                    authors = authors.trim().ifBlank { "Autor desconhecido" },
-                                    isbn = cleanedIsbn,
-                                    publisher = publisher.trim().takeIf { it.isNotEmpty() },
-                                    publishedYear = publishedYear.trim().takeIf { it.isNotEmpty() },
-                                    totalPages = totalPages.toIntOrNull() ?: 0,
-                                    narrator = narrator.trim().takeIf { it.isNotEmpty() },
-                                    totalDurationMinutes = computedDuration,
-                                    coverUrl = coverUrl.trim().takeIf { it.isNotEmpty() },
-                                    description = description.trim().takeIf { it.isNotEmpty() },
-                                    format = format
-                                )
-                            )
-                            onSaved(current.id)
-                        } else {
-                            when (
-                                val result = repository.addBook(
-                                    BookEntity(
+                        try {
+                            val cleanedIsbn = isbn.trim().takeIf { it.isNotEmpty() }?.let {
+                                StatusTransitionHelper.normalizeIsbn(it) ?: it
+                            }
+                            val parsedPages = totalPages.take(6).toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            val parsedHours = durationHours.take(4).toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            val parsedMins = durationMinutes.take(4).toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            val computedDuration = (parsedHours * 60) + parsedMins
+                            val current = existingBook
+                            if (current != null) {
+                                val clampedCurrentPage = if (parsedPages > 0) {
+                                    current.currentPage.coerceIn(0, parsedPages)
+                                } else {
+                                    current.currentPage
+                                }
+                                val clampedCurrentDuration = if (computedDuration > 0) {
+                                    current.currentDurationMinutes.coerceIn(0, computedDuration)
+                                } else {
+                                    current.currentDurationMinutes
+                                }
+                                repository.updateBook(
+                                    current.copy(
                                         title = title.trim(),
                                         authors = authors.trim().ifBlank { "Autor desconhecido" },
                                         isbn = cleanedIsbn,
                                         publisher = publisher.trim().takeIf { it.isNotEmpty() },
                                         publishedYear = publishedYear.trim().takeIf { it.isNotEmpty() },
-                                        totalPages = totalPages.toIntOrNull() ?: 0,
+                                        totalPages = parsedPages,
+                                        currentPage = clampedCurrentPage,
                                         narrator = narrator.trim().takeIf { it.isNotEmpty() },
                                         totalDurationMinutes = computedDuration,
+                                        currentDurationMinutes = clampedCurrentDuration,
                                         coverUrl = coverUrl.trim().takeIf { it.isNotEmpty() },
                                         description = description.trim().takeIf { it.isNotEmpty() },
-                                        format = format,
-                                        status = status
+                                        format = format
                                     )
                                 )
-                            ) {
-                                is AddBookResult.Added -> onSaved(result.bookId)
-                                is AddBookResult.Duplicate -> {
-                                    isSaving = false
-                                    duplicateBook = result.existingBook
+                                onSaved(current.id)
+                            } else {
+                                when (
+                                    val result = repository.addBook(
+                                        BookEntity(
+                                            title = title.trim(),
+                                            authors = authors.trim().ifBlank { "Autor desconhecido" },
+                                            isbn = cleanedIsbn,
+                                            publisher = publisher.trim().takeIf { it.isNotEmpty() },
+                                            publishedYear = publishedYear.trim().takeIf { it.isNotEmpty() },
+                                            totalPages = parsedPages,
+                                            narrator = narrator.trim().takeIf { it.isNotEmpty() },
+                                            totalDurationMinutes = computedDuration,
+                                            coverUrl = coverUrl.trim().takeIf { it.isNotEmpty() },
+                                            description = description.trim().takeIf { it.isNotEmpty() },
+                                            format = format,
+                                            status = status
+                                        )
+                                    )
+                                ) {
+                                    is AddBookResult.Added -> onSaved(result.bookId)
+                                    is AddBookResult.Duplicate -> {
+                                        isSaving = false
+                                        duplicateBook = result.existingBook
+                                    }
                                 }
                             }
+                        } catch (_: Throwable) {
+                            isSaving = false
                         }
                     }
                 },

@@ -55,23 +55,28 @@ object StatsCalculator {
             }
         }
 
-        val pagesReadThisYear = finishedInYear.sumOf { it.totalPages.coerceAtLeast(0) }
-        val pagesReadAllTime = books.sumOf { book ->
-            when (book.status) {
-                ReadingStatus.READ -> book.totalPages.coerceAtLeast(book.currentPage)
-                else -> book.currentPage.coerceAtLeast(0)
+        val pagesReadThisYear = finishedInYear
+            .filterNot { it.isAudiobook }
+            .sumOf { it.totalPages.coerceAtLeast(it.currentPage).coerceAtLeast(0) }
+        val pagesReadAllTime = books
+            .filterNot { it.isAudiobook }
+            .sumOf { book ->
+                when (book.status) {
+                    ReadingStatus.READ -> book.totalPages.coerceAtLeast(book.currentPage).coerceAtLeast(0)
+                    else -> book.currentPage.coerceAtLeast(0)
+                }
             }
-        }
 
         val audioMinutesThisYear = books.filter { it.isAudiobook }.sumOf { book ->
-            val finishedThisYear = book.status == ReadingStatus.READ &&
-                book.finishedAt != null &&
-                LocalDate.ofEpochDay(book.finishedAt).year == year
+            val finishedYear = book.finishedAt?.let { LocalDate.ofEpochDay(it).year }
+            val finishedThisYear = book.status == ReadingStatus.READ && finishedYear == year
             val startedThisYear = book.startedAt != null &&
                 LocalDate.ofEpochDay(book.startedAt).year == year
             when {
-                finishedThisYear -> book.totalDurationMinutes.coerceAtLeast(book.currentDurationMinutes)
-                startedThisYear -> book.currentDurationMinutes.coerceAtLeast(0)
+                finishedThisYear -> book.totalDurationMinutes.coerceAtLeast(book.currentDurationMinutes).coerceAtLeast(0)
+                // Only count in-progress audio in startedYear if it wasn't finished in another year
+                startedThisYear && (book.status != ReadingStatus.READ || finishedYear == null) ->
+                    book.currentDurationMinutes.coerceAtLeast(0)
                 else -> 0
             }
         }
@@ -95,7 +100,11 @@ object StatsCalculator {
         val avgRatingYear = ratingsInYear.takeIf { it.isNotEmpty() }?.average()?.toFloat()
         val avgRatingAll = ratingsAllTime.takeIf { it.isNotEmpty() }?.average()?.toFloat()
 
-        val daysElapsed = if (year == today.year) today.dayOfYear.coerceAtLeast(1) else 365
+        val daysElapsed = if (year == today.year) {
+            today.dayOfYear.coerceAtLeast(1)
+        } else {
+            java.time.Year.of(year).length()
+        }
         val monthsElapsed = if (year == today.year) today.monthValue.coerceAtLeast(1) else 12
         val avgPagesPerDay = pagesReadThisYear.toFloat() / daysElapsed.toFloat()
         val avgBooksPerMonth = finishedInYear.size.toFloat() / monthsElapsed.toFloat()

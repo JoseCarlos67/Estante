@@ -32,8 +32,8 @@ object StatusTransitionHelper {
 
         return when (newStatus) {
             ReadingStatus.READING -> {
-                val newStartedAt = todayEpochDay
-                val newFinishedAt = if (book.status == ReadingStatus.READ) null else book.finishedAt
+                val newStartedAt = book.startedAt ?: todayEpochDay
+                val newFinishedAt = null
                 val updated = book.copy(
                     status = ReadingStatus.READING,
                     startedAt = newStartedAt,
@@ -120,7 +120,7 @@ object StatusTransitionHelper {
         if (percentageInput != null) {
             val clampedPct = percentageInput.coerceIn(0f, 100f)
             val derivedPage = if (totalPages > 0) {
-                ((clampedPct / 100f) * totalPages).toInt().coerceIn(0, totalPages)
+                kotlin.math.round((clampedPct / 100f) * totalPages).toInt().coerceIn(0, totalPages)
             } else {
                 null
             }
@@ -155,7 +155,7 @@ object StatusTransitionHelper {
         if (percentageInput != null) {
             val clampedPct = percentageInput.coerceIn(0f, 100f)
             val derivedMinutes = if (totalDurationMinutes > 0) {
-                ((clampedPct / 100f) * totalDurationMinutes).toInt().coerceIn(0, totalDurationMinutes)
+                kotlin.math.round((clampedPct / 100f) * totalDurationMinutes).toInt().coerceIn(0, totalDurationMinutes)
             } else {
                 null
             }

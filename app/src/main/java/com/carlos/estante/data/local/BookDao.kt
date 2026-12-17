@@ -32,6 +32,9 @@ interface BookDao {
     @Query("SELECT * FROM reading_history ORDER BY recordedAt DESC, id DESC LIMIT 50")
     fun observeRecentHistory(): Flow<List<ReadingHistoryEntity>>
 
+    @Query("SELECT * FROM reading_history ORDER BY recordedAt DESC, id DESC")
+    fun observeAllHistory(): Flow<List<ReadingHistoryEntity>>
+
     @Query("SELECT * FROM books WHERE id = :bookId")
     fun observeBook(bookId: Long): Flow<BookEntity?>
 

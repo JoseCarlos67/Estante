@@ -112,9 +112,10 @@ fun PostGeneratorScreen(
         coverBitmap = PostImageRenderer.loadCoverBitmap(context, book?.coverUrl)
     }
 
-    // Re-render lightweight live preview whenever config or cover changes
+    // Re-render lightweight live preview whenever config or cover changes (debounced for smooth slider drags)
     LaunchedEffect(book, coverBitmap, config) {
         val currentBook = book ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(90L)
         val rendered = withContext(Dispatchers.Default) {
             PostImageRenderer.renderBitmap(
                 book = currentBook,
@@ -516,13 +517,18 @@ fun PostGeneratorScreen(
                         Button(
                             onClick = {
                                 scope.launch {
-                                    val uri = PostImageRenderer.saveToShareCache(context, finalBmp)
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "image/png"
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    runCatching {
+                                        val uri = PostImageRenderer.saveToShareCache(context, finalBmp)
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "image/png"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            clipData = ClipData.newRawUri("Estante Post", uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(Intent.createChooser(shareIntent, "Compartilhar leitura"))
+                                    }.onFailure { err ->
+                                        snackbarHostState.showSnackbar("Erro ao compartilhar: ${err.message}")
                                     }
-                                    context.startActivity(Intent.createChooser(shareIntent, "Compartilhar leitura"))
                                 }
                             },
                             shape = RoundedCornerShape(10.dp),
@@ -539,12 +545,17 @@ fun PostGeneratorScreen(
                         OutlinedButton(
                             onClick = {
                                 scope.launch {
-                                    val uri = PostImageRenderer.saveToShareCache(context, finalBmp)
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(
-                                        ClipData.newUri(context.contentResolver, "Estante Post", uri)
-                                    )
-                                    snackbarHostState.showSnackbar("Imagem copiada para a área de transferência!")
+                                    runCatching {
+                                        val uri = PostImageRenderer.saveToShareCache(context, finalBmp)
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(
+                                            ClipData.newUri(context.contentResolver, "Estante Post", uri)
+                                        )
+                                    }.onSuccess {
+                                        snackbarHostState.showSnackbar("Imagem copiada para a área de transferência!")
+                                    }.onFailure { err ->
+                                        snackbarHostState.showSnackbar("Erro ao copiar: ${err.message}")
+                                    }
                                 }
                             },
                             shape = RoundedCornerShape(10.dp),

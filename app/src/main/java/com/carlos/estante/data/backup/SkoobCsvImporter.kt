@@ -187,30 +187,35 @@ class SkoobCsvImporter {
         secondaryShelves: String,
         hasDateRead: Boolean
     ): ReadingStatus {
-        val tokens = "$primaryShelf $secondaryShelves"
-            .lowercase()
-            .split(',', ';', ' ', '\t')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-
-        return when {
-            tokens.any { it in setOf("read", "lido", "lidos", "skoob-lidos") } -> ReadingStatus.READ
-            tokens.any { it in setOf("currently-reading", "lendo", "reading", "skoob-lendo") } -> ReadingStatus.READING
-            tokens.any {
-                it in setOf(
-                    "abandoned",
-                    "did-not-finish",
-                    "dnf",
-                    "abandonado",
-                    "abandonados",
-                    "skoob-abandonados"
-                )
-            } -> ReadingStatus.ABANDONED
-            tokens.any { it in setOf("to-read", "quero-ler", "vou-ler", "skoob-quero-ler", "skoob-vou-ler") } ->
-                ReadingStatus.WANT_TO_READ
-            hasDateRead -> ReadingStatus.READ
-            else -> ReadingStatus.WANT_TO_READ
+        fun matchShelfTokens(raw: String): ReadingStatus? {
+            val tokens = raw
+                .lowercase()
+                .split(',', ';', '\t')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+            return when {
+                tokens.any { it in setOf("currently-reading", "lendo", "reading", "skoob-lendo") } -> ReadingStatus.READING
+                tokens.any {
+                    it in setOf(
+                        "abandoned",
+                        "did-not-finish",
+                        "dnf",
+                        "abandonado",
+                        "abandonados",
+                        "skoob-abandonados"
+                    )
+                } -> ReadingStatus.ABANDONED
+                tokens.any { it in setOf("to-read", "quero-ler", "vou-ler", "skoob-quero-ler", "skoob-vou-ler") } ->
+                    ReadingStatus.WANT_TO_READ
+                tokens.any { it in setOf("read", "lido", "lidos", "skoob-lidos") } -> ReadingStatus.READ
+                else -> null
+            }
         }
+
+        // Primary Exclusive Shelf always takes precedence over custom tags/bookshelves
+        matchShelfTokens(primaryShelf)?.let { return it }
+        matchShelfTokens(secondaryShelves)?.let { return it }
+        return if (hasDateRead) ReadingStatus.READ else ReadingStatus.WANT_TO_READ
     }
 
     private fun resolveFormat(binding: String, rawIsbn: String): BookFormat {
@@ -387,7 +392,13 @@ class SkoobCsvImporter {
                 }
             } else {
                 when (c) {
-                    '"' -> inQuotes = true
+                    '"' -> {
+                        if (field.isEmpty()) {
+                            inQuotes = true
+                        } else {
+                            field.append(c)
+                        }
+                    }
                     delimiter -> {
                         currentRow.add(field.toString())
                         field.setLength(0)

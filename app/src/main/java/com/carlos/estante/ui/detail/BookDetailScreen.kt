@@ -106,7 +106,18 @@ fun BookDetailScreen(
     onGeneratePost: (Long) -> Unit,
     onOpenCharacterMap: (Long) -> Unit
 ) {
-    val book by repository.observeBook(bookId).collectAsStateWithLifecycle(initialValue = null)
+    var bookLoaded by remember(bookId) { mutableStateOf(false) }
+    val book by remember(bookId) {
+        repository.observeBook(bookId)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    androidx.compose.runtime.LaunchedEffect(bookId, book) {
+        if (book != null) {
+            bookLoaded = true
+        } else {
+            kotlinx.coroutines.delay(250L)
+            bookLoaded = true
+        }
+    }
     val history by repository.observeHistoryForBook(bookId).collectAsStateWithLifecycle(initialValue = emptyList())
     val characterCount by repository.observeCharacterCount(bookId).collectAsStateWithLifecycle(initialValue = 0)
     val relationCount by repository.observeRelationCount(bookId).collectAsStateWithLifecycle(initialValue = 0)
@@ -117,7 +128,7 @@ fun BookDetailScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAddHistoryDialog by remember { mutableStateOf(false) }
     var showAddNoteDialog by remember { mutableStateOf(false) }
-    var selectedRecordsTab by remember { mutableStateOf(0) } // 0 = Histórico, 1 = Notas
+    var selectedRecordsTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) } // 0 = Histórico, 1 = Notas
     var showEditCommentDialog by remember { mutableStateOf(false) }
     var showEditTotalDialog by remember { mutableStateOf(false) }
     var showAddTagDialog by remember { mutableStateOf(false) }
@@ -125,6 +136,7 @@ fun BookDetailScreen(
     var showRereadConfirm by remember { mutableStateOf(false) }
     var editingHistoryEntry by remember { mutableStateOf<ReadingHistoryEntity?>(null) }
     var datePickerTarget by remember { mutableStateOf<DateTarget?>(null) }
+    var isUpdatingStatus by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -140,7 +152,13 @@ fun BookDetailScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Livro não encontrado.", style = MaterialTheme.typography.titleMedium)
+                if (bookLoaded) {
+                    Text("Livro não encontrado.", style = MaterialTheme.typography.titleMedium)
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OutlinedButton(onClick = onNavigateBack) {
+                        Text("Voltar para a estante")
+                    }
+                }
             }
             return@Scaffold
         }
@@ -285,10 +303,16 @@ fun BookDetailScreen(
                                         .height(40.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .tactileClickable(pressedScale = 0.95f) {
+                                            if (selected || isUpdatingStatus) return@tactileClickable
+                                            isUpdatingStatus = true
                                             scope.launch {
-                                                repository.updateBookStatus(currentBook.id, status)
+                                                try {
+                                                    repository.updateBookStatus(currentBook.id, status)
+                                                } finally {
+                                                    isUpdatingStatus = false
+                                                }
                                                 val msg = when (status) {
-                                                    ReadingStatus.READING -> "Início da leitura registrado hoje!"
+                                                    ReadingStatus.READING -> "Início da leitura registrado!"
                                                     ReadingStatus.READ -> "Conclusão da leitura registrada hoje!"
                                                     else -> "Status atualizado para ${status.label}"
                                                 }
@@ -1226,16 +1250,30 @@ fun BookDetailScreen(
                                 .toEpochDay()
                             scope.launch {
                                 when (pickerTarget) {
-                                    DateTarget.START -> repository.updateReadingDates(
-                                        bookId = currentBook.id,
-                                        startedAt = selectedEpochDay,
-                                        finishedAt = currentBook.finishedAt
-                                    )
-                                    DateTarget.FINISH -> repository.updateReadingDates(
-                                        bookId = currentBook.id,
-                                        startedAt = currentBook.startedAt,
-                                        finishedAt = selectedEpochDay
-                                    )
+                                    DateTarget.START -> {
+                                        val finish = currentBook.finishedAt
+                                        if (finish != null && selectedEpochDay > finish) {
+                                            snackbarHostState.showSnackbar("A data de início não pode ser posterior à data de conclusão.")
+                                        } else {
+                                            repository.updateReadingDates(
+                                                bookId = currentBook.id,
+                                                startedAt = selectedEpochDay,
+                                                finishedAt = finish
+                                            )
+                                        }
+                                    }
+                                    DateTarget.FINISH -> {
+                                        val start = currentBook.startedAt
+                                        if (start != null && selectedEpochDay < start) {
+                                            snackbarHostState.showSnackbar("A data de conclusão não pode ser anterior à data de início.")
+                                        } else {
+                                            repository.updateReadingDates(
+                                                bookId = currentBook.id,
+                                                startedAt = start,
+                                                finishedAt = selectedEpochDay
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1464,7 +1502,9 @@ private fun EditorialHistoryCard(
     onDelete: () -> Unit
 ) {
     val ext = EstanteThemeColors.extended
-    val isMilestone = entry.entryType == HistoryEntryType.STARTED || entry.entryType == HistoryEntryType.FINISHED
+    val isMilestone = entry.entryType == HistoryEntryType.STARTED ||
+        entry.entryType == HistoryEntryType.FINISHED ||
+        entry.entryType == HistoryEntryType.STATUS_CHANGE
 
     val primaryHeadline = when {
         isNotesTab -> entry.pageNumber?.let { "Nota · Pág. $it" } ?: "Nota"
@@ -1575,7 +1615,13 @@ private fun ReadingHistoryDialog(
     var minsInput by remember {
         mutableStateOf(((initialDurationMinutes ?: 0) % 60).takeIf { it > 0 }?.toString().orEmpty())
     }
-    var percentInput by remember { mutableStateOf(initialPercentage?.toInt()?.toString().orEmpty()) }
+    var percentInput by remember {
+        mutableStateOf(
+            initialPercentage?.let { pct ->
+                if (pct % 1f == 0f) pct.toInt().toString() else String.format(java.util.Locale.US, "%.1f", pct)
+            }.orEmpty()
+        )
+    }
     var noteInput by remember { mutableStateOf(initialNote) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -1689,7 +1735,7 @@ private fun ReadingHistoryDialog(
                             )
                             OutlinedTextField(
                                 value = minsInput,
-                                onValueChange = { minsInput = it.filter { ch -> ch.isDigit() } },
+                                onValueChange = { minsInput = it.filter { ch -> ch.isDigit() }.take(4) },
                                 label = { Text("Minutos") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
@@ -1701,7 +1747,7 @@ private fun ReadingHistoryDialog(
                     } else {
                         OutlinedTextField(
                             value = pageInput,
-                            onValueChange = { pageInput = it.filter { ch -> ch.isDigit() } },
+                            onValueChange = { pageInput = it.filter { ch -> ch.isDigit() }.take(6) },
                             label = {
                                 Text(if (totalPages > 0) "Página atual (de $totalPages)" else "Página atual")
                             },
@@ -1715,7 +1761,21 @@ private fun ReadingHistoryDialog(
                 } else {
                     OutlinedTextField(
                         value = percentInput,
-                        onValueChange = { percentInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        onValueChange = { raw ->
+                            val normalized = raw.replace(',', '.')
+                            val filtered = buildString {
+                                var dotSeen = false
+                                for (ch in normalized) {
+                                    if (ch.isDigit()) {
+                                        append(ch)
+                                    } else if (ch == '.' && !dotSeen) {
+                                        append(ch)
+                                        dotSeen = true
+                                    }
+                                }
+                            }.take(6)
+                            percentInput = filtered
+                        },
                         label = { Text(if (isAudiobook) "Porcentagem ouvida (0 a 100)" else "Porcentagem lida (0 a 100)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,

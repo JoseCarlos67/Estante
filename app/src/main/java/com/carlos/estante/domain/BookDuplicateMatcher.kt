@@ -10,11 +10,11 @@ import java.text.Normalizer
 object BookDuplicateMatcher {
 
     fun findDuplicate(candidate: BookEntity, existing: List<BookEntity>): BookEntity? {
-        val candidateIsbn = candidate.isbn?.let { StatusTransitionHelper.normalizeIsbn(it) }
+        val candidateIsbn = candidate.isbn?.let { canonicalIsbn(it) }
         if (candidateIsbn != null) {
             val isbnMatch = existing.firstOrNull { book ->
                 book.id != candidate.id &&
-                    book.isbn?.let { StatusTransitionHelper.normalizeIsbn(it) } == candidateIsbn
+                    book.isbn?.let { canonicalIsbn(it) } == candidateIsbn
             }
             if (isbnMatch != null) return isbnMatch
         }
@@ -33,16 +33,29 @@ object BookDuplicateMatcher {
         }
     }
 
+    private fun canonicalIsbn(raw: String): String? {
+        val normalized = StatusTransitionHelper.normalizeIsbn(raw) ?: return null
+        if (normalized.length == 13) return normalized
+        // Convert ISBN-10 to ISBN-13 (978 prefix + 9 body digits + check digit)
+        val body12 = "978" + normalized.substring(0, 9)
+        var sum = 0
+        for (i in body12.indices) {
+            val digit = body12[i] - '0'
+            sum += if (i % 2 == 0) digit else digit * 3
+        }
+        val check = (10 - (sum % 10)) % 10
+        return body12 + check
+    }
+
     private fun authorsMatch(a: String, b: String): Boolean {
         if (a.isBlank() || b.isBlank()) return true
         if (a == "autor desconhecido" || b == "autor desconhecido") return true
         if (a == b) return true
-        if (a.contains(b) || b.contains(a)) return true
 
         val tokensA = a.split(" ").filter { it.length >= 2 }.toSet()
         val tokensB = b.split(" ").filter { it.length >= 2 }.toSet()
         if (tokensA.isEmpty() || tokensB.isEmpty()) return true
-        return tokensA == tokensB
+        return tokensA == tokensB || tokensA.containsAll(tokensB) || tokensB.containsAll(tokensA)
     }
 
     internal fun normalizeText(raw: String): String {
@@ -50,7 +63,7 @@ object BookDuplicateMatcher {
         val withoutAccents = decomposed.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
         return withoutAccents
             .lowercase()
-            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
     }

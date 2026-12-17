@@ -96,11 +96,14 @@ fun BarcodeScannerScreen(
                     }
                 },
                 actions = {
-                    if (hasCameraPermission) {
+                    if (hasCameraPermission && boundCamera?.cameraInfo?.hasFlashUnit() == true) {
                         IconButton(
                             onClick = {
-                                torchEnabled = !torchEnabled
-                                boundCamera?.cameraControl?.enableTorch(torchEnabled)
+                                val cam = boundCamera ?: return@IconButton
+                                if (cam.cameraInfo.hasFlashUnit()) {
+                                    torchEnabled = !torchEnabled
+                                    cam.cameraControl.enableTorch(torchEnabled)
+                                }
                             }
                         ) {
                             Icon(
@@ -136,8 +139,23 @@ fun BarcodeScannerScreen(
                 Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
                     Text("Permitir câmera")
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                androidx.compose.material3.OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            val intent = android.content.Intent(
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                android.net.Uri.fromParts("package", context.packageName, null)
+                            )
+                            context.startActivity(intent)
+                        }
+                    }
+                ) {
+                    Text("Abrir configurações do app")
+                }
             }
         } else {
+            var cameraError by remember { mutableStateOf<String?>(null) }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -145,34 +163,52 @@ fun BarcodeScannerScreen(
             ) {
                 CameraBarcodePreview(
                     onCameraBound = { boundCamera = it },
-                    onIsbnDetected = onBarcodeScanned
+                    onIsbnDetected = onBarcodeScanned,
+                    onCameraError = { cameraError = it }
                 )
 
-                // Viewfinder reticle overlay
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(width = 280.dp, height = 160.dp)
-                        .border(
-                            width = 3.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = RoundedCornerShape(16.dp)
+                if (cameraError != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp)
+                    ) {
+                        Text(
+                            text = cameraError.orEmpty(),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(16.dp)
                         )
-                )
-
-                Surface(
-                    color = Color.Black.copy(alpha = 0.65f),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 36.dp, start = 24.dp, end = 24.dp)
-                ) {
-                    Text(
-                        text = "Aponte a câmera para o código de barras ISBN na contracapa do livro",
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    }
+                } else {
+                    // Viewfinder reticle overlay
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(width = 280.dp, height = 160.dp)
+                            .border(
+                                width = 3.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(16.dp)
+                            )
                     )
+
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 36.dp, start = 24.dp, end = 24.dp)
+                    ) {
+                        Text(
+                            text = "Aponte a câmera para o código de barras ISBN na contracapa do livro",
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                    }
                 }
             }
         }
@@ -183,12 +219,15 @@ fun BarcodeScannerScreen(
 @Composable
 private fun CameraBarcodePreview(
     onCameraBound: (Camera) -> Unit,
-    onIsbnDetected: (String) -> Unit
+    onIsbnDetected: (String) -> Unit,
+    onCameraError: (String) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
     val alreadyScanned = remember { AtomicBoolean(false) }
+    val disposed = remember { AtomicBoolean(false) }
+    val cameraProviderRef = remember { java.util.concurrent.atomic.AtomicReference<ProcessCameraProvider?>(null) }
 
     val barcodeScanner = remember {
         val options = BarcodeScannerOptions.Builder()
@@ -199,7 +238,9 @@ private fun CameraBarcodePreview(
 
     DisposableEffect(Unit) {
         onDispose {
-            barcodeScanner.close()
+            disposed.set(true)
+            runCatching { cameraProviderRef.get()?.unbindAll() }
+            runCatching { barcodeScanner.close() }
             cameraExecutor.shutdown()
         }
     }
@@ -209,7 +250,14 @@ private fun CameraBarcodePreview(
             val previewView = PreviewView(ctx)
             val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
             cameraProviderFuture.addListener({
-                val cameraProvider = cameraProviderFuture.get()
+                if (disposed.get()) return@addListener
+                val cameraProvider = try {
+                    cameraProviderFuture.get()
+                } catch (e: Exception) {
+                    onCameraError("Não foi possível inicializar a câmera neste aparelho.")
+                    return@addListener
+                }
+                cameraProviderRef.set(cameraProvider)
                 val preview = Preview.Builder().build().also {
                     it.surfaceProvider = previewView.surfaceProvider
                 }
@@ -219,27 +267,33 @@ private fun CameraBarcodePreview(
 
                 analysis.setAnalyzer(cameraExecutor) { imageProxy: ImageProxy ->
                     val mediaImage = imageProxy.image
-                    if (mediaImage != null && !alreadyScanned.get()) {
-                        val inputImage = InputImage.fromMediaImage(
-                            mediaImage,
-                            imageProxy.imageInfo.rotationDegrees
-                        )
-                        barcodeScanner.process(inputImage)
-                            .addOnSuccessListener { barcodes ->
-                                for (barcode in barcodes) {
-                                    val raw = barcode.rawValue ?: continue
-                                    val normalized = StatusTransitionHelper.normalizeIsbn(raw)
-                                    if (normalized != null && alreadyScanned.compareAndSet(false, true)) {
-                                        ContextCompat.getMainExecutor(ctx).execute {
-                                            onIsbnDetected(normalized)
+                    if (!disposed.get() && mediaImage != null && !alreadyScanned.get()) {
+                        try {
+                            val inputImage = InputImage.fromMediaImage(
+                                mediaImage,
+                                imageProxy.imageInfo.rotationDegrees
+                            )
+                            barcodeScanner.process(inputImage)
+                                .addOnSuccessListener { barcodes ->
+                                    for (barcode in barcodes) {
+                                        val raw = barcode.rawValue ?: continue
+                                        val normalized = StatusTransitionHelper.normalizeIsbn(raw)
+                                        if (normalized != null && alreadyScanned.compareAndSet(false, true)) {
+                                            ContextCompat.getMainExecutor(ctx).execute {
+                                                if (!disposed.get()) {
+                                                    onIsbnDetected(normalized)
+                                                }
+                                            }
+                                            break
                                         }
-                                        break
                                     }
                                 }
-                            }
-                            .addOnCompleteListener {
-                                imageProxy.close()
-                            }
+                                .addOnCompleteListener {
+                                    imageProxy.close()
+                                }
+                        } catch (_: Exception) {
+                            imageProxy.close()
+                        }
                     } else {
                         imageProxy.close()
                     }
@@ -255,7 +309,7 @@ private fun CameraBarcodePreview(
                     )
                     onCameraBound(camera)
                 } catch (_: Exception) {
-                    // Ignore camera binding failure on unsupported hardware
+                    onCameraError("Nenhuma câmera traseira disponível para leitura de código de barras.")
                 }
             }, ContextCompat.getMainExecutor(ctx))
             previewView
