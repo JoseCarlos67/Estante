@@ -204,6 +204,70 @@ class BookRepository(
         bookDao.updateBook(updated)
     }
 
+    suspend fun updateBookSeries(bookId: Long, seriesName: String?, seriesOrder: Float?) {
+        val current = bookDao.getBookById(bookId) ?: return
+        val cleanName = seriesName?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanOrder = if (cleanName != null) seriesOrder?.takeIf { it > 0f && it.isFinite() } else null
+        bookDao.updateBook(
+            current.copy(
+                seriesName = cleanName,
+                seriesOrder = cleanOrder,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun exportBookNotesMarkdown(bookId: Long): String {
+        val book = bookDao.getBookById(bookId) ?: error("Livro não encontrado")
+        val history = bookDao.getHistoryForBookOnce(bookId)
+        val notes = history.filter {
+            it.entryType == HistoryEntryType.NOTE ||
+                (it.entryType == HistoryEntryType.PROGRESS && it.note.isNotBlank())
+        }
+        val dateFmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
+        val sb = StringBuilder()
+        sb.append("# ${book.title}\n\n")
+        sb.append("- **Autor(es):** ${book.authors}\n")
+        book.formattedSeriesLabel?.let { sb.append("- **Série:** $it\n") }
+        book.publisher?.takeIf { it.isNotBlank() }?.let { sb.append("- **Editora:** $it\n") }
+        book.effectiveRating?.let { r ->
+            val rStr = if (r % 1f == 0f) "${r.toInt()}" else String.format(java.util.Locale.US, "%.1f", r)
+            sb.append("- **Avaliação:** $rStr / 5\n")
+        }
+        sb.append("- **Status:** ${book.status.label}\n")
+        if (book.tagList.isNotEmpty()) {
+            sb.append("- **Tags:** ${book.tagList.joinToString(", ") { "#${it.replace(" ", "_")}" }}\n")
+        }
+        sb.append("\n")
+        book.reviewComment?.takeIf { it.isNotBlank() }?.let { review ->
+            sb.append("## Resenha / Impressões\n\n")
+            sb.append("$review\n\n")
+        }
+        sb.append("## Notas e Citações (${notes.size})\n\n")
+        if (notes.isEmpty()) {
+            sb.append("_Nenhuma nota registrada ainda._\n")
+        } else {
+            notes.reversed().forEach { entry ->
+                val dateStr = java.time.Instant.ofEpochMilli(entry.recordedAt)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toLocalDate()
+                    .format(dateFmt)
+                val loc = when {
+                    entry.pageNumber != null -> "Pág. ${entry.pageNumber}"
+                    entry.percentage != null -> "${kotlin.math.round(entry.percentage).toInt()}%"
+                    else -> null
+                }
+                val header = listOfNotNull(loc, dateStr).joinToString(" · ")
+                sb.append("### $header\n\n")
+                entry.note.trim().lines().forEach { line ->
+                    sb.append("> $line\n")
+                }
+                sb.append("\n")
+            }
+        }
+        return sb.toString()
+    }
+
     suspend fun updateBookStatus(
         bookId: Long,
         newStatus: ReadingStatus,

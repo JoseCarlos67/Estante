@@ -254,6 +254,8 @@ class BackupManager {
             isFavorite = primary.isFavorite,
             isOwned = primary.isOwned,
             tags = primary.tags,
+            seriesName = primary.seriesName,
+            seriesOrder = primary.seriesOrder,
             rereadCount = maxOf(primary.rereadCount, secondary.rereadCount),
             lentTo = primary.lentTo,
             lentAt = primary.lentAt,

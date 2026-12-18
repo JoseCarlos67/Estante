@@ -193,8 +193,79 @@
     window.webkit.messageHandlers.estante.postMessage(JSON.stringify(payload));
   }
 
+  // Undo / Redo snapshot stack (up to 40 states)
+  const undoStack = [];
+  const redoStack = [];
+  let isApplyingHistory = false;
+  const btnUndo = document.getElementById("btnUndo");
+  const btnRedo = document.getElementById("btnRedo");
+
+  function captureSnapshot() {
+    return JSON.stringify({
+      characters: state.characters,
+      relations: state.relations,
+      nextId: state.nextId,
+    });
+  }
+
+  function updateUndoRedoButtons() {
+    if (btnUndo) btnUndo.disabled = undoStack.length <= 1;
+    if (btnRedo) btnRedo.disabled = redoStack.length === 0;
+  }
+
+  function pushUndoSnapshot() {
+    if (isApplyingHistory) return;
+    const snap = captureSnapshot();
+    if (undoStack.length > 0 && undoStack[undoStack.length - 1] === snap) return;
+    undoStack.push(snap);
+    if (undoStack.length > 40) undoStack.shift();
+    redoStack.length = 0;
+    updateUndoRedoButtons();
+  }
+
+  function applySnapshot(snap) {
+    try {
+      const parsed = JSON.parse(snap);
+      isApplyingHistory = true;
+      state.characters = Array.isArray(parsed.characters) ? parsed.characters : [];
+      state.relations = Array.isArray(parsed.relations) ? parsed.relations : [];
+      state.nextId = parsed.nextId || (state.characters.length + state.relations.length + 10);
+      if (state.selectedCharId && !state.characters.some((c) => c.id === state.selectedCharId)) {
+        state.selectedCharId = null;
+      }
+      if (state.selectedRelId && !state.relations.some((r) => r.id === state.selectedRelId)) {
+        state.selectedRelId = null;
+      }
+      persistLocal(true);
+      renderAll();
+    } finally {
+      isApplyingHistory = false;
+      updateUndoRedoButtons();
+    }
+  }
+
+  function undoAction() {
+    if (undoStack.length <= 1) return;
+    const current = undoStack.pop();
+    redoStack.push(current);
+    applySnapshot(undoStack[undoStack.length - 1]);
+    showToast("Alteração desfeita.");
+  }
+
+  function redoAction() {
+    if (redoStack.length === 0) return;
+    const next = redoStack.pop();
+    undoStack.push(next);
+    applySnapshot(next);
+    showToast("Alteração refeita.");
+  }
+
+  if (btnUndo) btnUndo.addEventListener("click", undoAction);
+  if (btnRedo) btnRedo.addEventListener("click", redoAction);
+
   // Persistence + debounced Google Drive auto-sync
   function persistLocal(triggerCloudSync = true) {
+    pushUndoSnapshot();
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         bookTitle: state.bookTitle,
@@ -1870,6 +1941,18 @@
     }
     if (inInput) return;
 
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) redoAction();
+      else undoAction();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+      e.preventDefault();
+      redoAction();
+      return;
+    }
+
     if (e.key.toLowerCase() === "n") {
       e.preventDefault();
       addCharacterAt();
@@ -1988,6 +2071,7 @@
 
   // Boot
   restoreLocal();
+  pushUndoSnapshot();
   window.addEventListener("pywebviewready", () => {
     driveFetchStatus();
   });

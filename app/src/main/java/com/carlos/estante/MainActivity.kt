@@ -79,6 +79,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as EstanteApplication
+        val initialBookId = intent?.getLongExtra(
+            com.carlos.estante.widget.EstanteReadingWidgetProvider.EXTRA_OPEN_BOOK_ID,
+            -1L
+        )?.takeIf { it > 0L }
         setContent {
             val themeMode by app.bookRepository.themeMode
                 .collectAsStateWithLifecycle(initialValue = app.bookRepository.initialThemeMode)
@@ -104,7 +108,8 @@ class MainActivity : ComponentActivity() {
                     driveBackupClient = app.driveBackupClient,
                     autoDriveBackupCoordinator = app.autoDriveBackupCoordinator,
                     themeMode = themeMode,
-                    colorPalette = colorPalette
+                    colorPalette = colorPalette,
+                    initialBookId = initialBookId
                 )
             }
         }
@@ -145,12 +150,21 @@ private fun EstanteApp(
     driveBackupClient: GoogleDriveBackupClient,
     autoDriveBackupCoordinator: AutoDriveBackupCoordinator,
     themeMode: AppThemeMode,
-    colorPalette: AppColorPalette
+    colorPalette: AppColorPalette,
+    initialBookId: Long? = null
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(initialBookId) {
+        if (initialBookId != null && initialBookId > 0L) {
+            navController.navigate(Routes.detail(initialBookId)) {
+                launchSingleTop = true
+            }
+        }
+    }
 
     fun popBackSafely() {
         if (navController.previousBackStackEntry != null) {

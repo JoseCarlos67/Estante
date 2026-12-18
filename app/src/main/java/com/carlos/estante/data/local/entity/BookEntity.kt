@@ -30,6 +30,8 @@ data class BookEntity(
     val isOwned: Boolean = false,
     /** Comma-separated custom tags/shelves (e.g. "Ficção Científica, Clássicos") */
     val tags: String = "",
+    val seriesName: String? = null,
+    val seriesOrder: Float? = null,
     val rereadCount: Int = 0,
     val lentTo: String? = null,
     /** Stored as LocalDate.toEpochDay() */
@@ -56,6 +58,14 @@ data class BookEntity(
 
     val isLent: Boolean
         get() = !lentTo.isNullOrBlank()
+
+    val formattedSeriesLabel: String?
+        get() {
+            val name = seriesName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val ord = seriesOrder?.takeIf { it > 0f } ?: return name
+            val numStr = if (ord % 1f == 0f) ord.toInt().toString() else ord.toString()
+            return "$name · #$numStr"
+        }
 
     val progressFraction: Float
         get() = when {

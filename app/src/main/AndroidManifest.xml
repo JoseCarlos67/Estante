@@ -73,6 +73,18 @@
             </intent-filter>
         </activity-alias>
 
+        <receiver
+            android:name=".widget.EstanteReadingWidgetProvider"
+            android:exported="true"
+            android:label="Estante · Lendo agora">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/estante_reading_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

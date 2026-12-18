@@ -853,6 +853,98 @@ fun SettingsScreen(
                 }
             }
 
+            // Sobre & Atualizações
+            item {
+                var isCheckingUpdate by remember { mutableStateOf(false) }
+                var updateStatusText by remember { mutableStateOf<String?>(null) }
+                var latestReleaseUrl by remember { mutableStateOf<String?>(null) }
+
+                EditorialCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Estante v${com.carlos.estante.BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = updateStatusText ?: "Open source · Licença MIT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ext.mutedText
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            if (latestReleaseUrl != null) {
+                                SettingsActionPill(
+                                    label = "Baixar",
+                                    onClick = {
+                                        runCatching {
+                                            val intent = android.content.Intent(
+                                                android.content.Intent.ACTION_VIEW,
+                                                android.net.Uri.parse(latestReleaseUrl)
+                                            )
+                                            context.startActivity(intent)
+                                        }
+                                    }
+                                )
+                            } else {
+                                SettingsActionPill(
+                                    label = if (isCheckingUpdate) "Verificando..." else "Atualizações",
+                                    enabled = !isCheckingUpdate,
+                                    onClick = {
+                                        isCheckingUpdate = true
+                                        scope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    val conn = java.net.URL(
+                                                        "https://api.github.com/repos/JoseCarlos67/Estante/releases/latest"
+                                                    ).openConnection() as java.net.HttpURLConnection
+                                                    conn.requestMethod = "GET"
+                                                    conn.connectTimeout = 8000
+                                                    conn.readTimeout = 8000
+                                                    conn.setRequestProperty("Accept", "application/vnd.github+json")
+                                                    conn.setRequestProperty("User-Agent", "EstanteAndroid")
+                                                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                                                    conn.disconnect()
+                                                    val tagRegex = Regex(""""tag_name"\s*:\s*"([^"]+)"""")
+                                                    val urlRegex = Regex(""""html_url"\s*:\s*"(https://github\.com/[^"]+/releases/tag/[^"]+)"""")
+                                                    val latestTag = tagRegex.find(body)?.groupValues?.get(1)
+                                                        ?: error("Tag não encontrada")
+                                                    val releaseUrl = urlRegex.find(body)?.groupValues?.get(1)
+                                                        ?: "https://github.com/JoseCarlos67/Estante/releases/latest"
+                                                    latestTag to releaseUrl
+                                                }
+                                            }
+                                            isCheckingUpdate = false
+                                            result.onSuccess { (latestTag, releaseUrl) ->
+                                                val cleanLatest = latestTag.removePrefix("v")
+                                                val current = com.carlos.estante.BuildConfig.VERSION_NAME
+                                                if (cleanLatest != current) {
+                                                    updateStatusText = "Nova versão disponível: $latestTag"
+                                                    latestReleaseUrl = releaseUrl
+                                                } else {
+                                                    updateStatusText = "Você já está na versão mais recente ($latestTag)."
+                                                }
+                                            }.onFailure {
+                                                updateStatusText = "Não foi possível verificar agora (sem conexão?)."
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item { Spacer(modifier = Modifier.height(16.dp)) }
         }
     }

@@ -19,7 +19,7 @@ import com.carlos.estante.data.local.entity.ReadingHistoryEntity
         BookCharacterEntity::class,
         CharacterRelationEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -103,6 +103,13 @@ abstract class EstanteDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `books` ADD COLUMN `seriesName` TEXT")
+                db.execSQL("ALTER TABLE `books` ADD COLUMN `seriesOrder` REAL")
+            }
+        }
+
         fun getInstance(context: Context): EstanteDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -110,7 +117,7 @@ abstract class EstanteDatabase : RoomDatabase() {
                     EstanteDatabase::class.java,
                     "estante.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }

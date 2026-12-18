@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Estante</string>
+    <string name="widget_reading_description">Mostra o livro que você está lendo agora com barra de progresso.</string>
 </resources>

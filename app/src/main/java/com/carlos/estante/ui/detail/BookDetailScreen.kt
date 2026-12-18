@@ -29,7 +29,9 @@ import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -119,11 +121,34 @@ fun BookDetailScreen(
         }
     }
     val history by repository.observeHistoryForBook(bookId).collectAsStateWithLifecycle(initialValue = emptyList())
+    val allBooks by repository.observeAllBooks().collectAsStateWithLifecycle(initialValue = emptyList())
     val characterCount by repository.observeCharacterCount(bookId).collectAsStateWithLifecycle(initialValue = 0)
     val relationCount by repository.observeRelationCount(bookId).collectAsStateWithLifecycle(initialValue = 0)
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val ext = EstanteThemeColors.extended
+
+    val exportMarkdownLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/markdown")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                runCatching {
+                    val md = repository.exportBookNotesMarkdown(bookId)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(md.toByteArray(Charsets.UTF_8))
+                        } ?: error("Não foi possível gravar o arquivo Markdown")
+                    }
+                }.onSuccess {
+                    snackbarHostState.showSnackbar("Notas exportadas em Markdown (.md)!")
+                }.onFailure { err ->
+                    snackbarHostState.showSnackbar("Erro ao exportar notas: ${err.message}")
+                }
+            }
+        }
+    }
 
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAddHistoryDialog by remember { mutableStateOf(false) }
@@ -132,6 +157,7 @@ fun BookDetailScreen(
     var showEditCommentDialog by remember { mutableStateOf(false) }
     var showEditTotalDialog by remember { mutableStateOf(false) }
     var showAddTagDialog by remember { mutableStateOf(false) }
+    var showSeriesDialog by remember { mutableStateOf(false) }
     var showLoanDialog by remember { mutableStateOf(false) }
     var showRereadConfirm by remember { mutableStateOf(false) }
     var editingHistoryEntry by remember { mutableStateOf<ReadingHistoryEntity?>(null) }
@@ -754,6 +780,66 @@ fun BookDetailScreen(
                             }
                         }
 
+                        // Série / Saga container
+                        val seriesBooks = remember(allBooks, currentBook.seriesName) {
+                            val sName = currentBook.seriesName?.trim()?.takeIf { it.isNotEmpty() }
+                            if (sName == null) emptyList()
+                            else allBooks.filter { it.seriesName?.trim().equals(sName, ignoreCase = true) }
+                                .sortedWith(compareBy<BookEntity> { it.seriesOrder ?: Float.MAX_VALUE }.thenBy { it.title })
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = ext.softSurface,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showSeriesDialog = true }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CollectionsBookmark,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        val label = currentBook.formattedSeriesLabel
+                                        Text(
+                                            text = label ?: "Adicionar a uma série / saga",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = if (label != null) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (label != null) MaterialTheme.colorScheme.onSurface else ext.mutedText
+                                        )
+                                        if (seriesBooks.size > 1) {
+                                            val readInSeries = seriesBooks.count { it.status == ReadingStatus.READ }
+                                            Text(
+                                                text = "$readInSeries de ${seriesBooks.size} lidos nesta série",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ext.mutedText
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = if (currentBook.seriesName.isNullOrBlank()) "Definir" else "Editar",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
                         // Empréstimo inner rounded container
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -890,6 +976,32 @@ fun BookDetailScreen(
             }
 
             val displayedEntries = if (selectedRecordsTab == 0) progressHistory else bookNotes
+            if (selectedRecordsTab == 1) {
+                item {
+                    OutlinedButton(
+                        onClick = {
+                            val slug = currentBook.title
+                                .lowercase()
+                                .replace(Regex("[^a-z0-9]+"), "-")
+                                .trim('-')
+                                .take(32)
+                                .ifBlank { "livro" }
+                            exportMarkdownLauncher.launch("notas-$slug.md")
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Description,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Exportar notas e citações (.md)")
+                    }
+                }
+            }
             if (displayedEntries.isEmpty()) {
                 item {
                     EditorialCard(modifier = Modifier.fillMaxWidth()) {
@@ -1291,6 +1403,79 @@ fun BookDetailScreen(
         ) {
             DatePicker(state = datePickerState)
         }
+    }
+
+    if (showSeriesDialog && currentBook != null) {
+        var seriesNameInput by remember(currentBook.seriesName) {
+            mutableStateOf(currentBook.seriesName.orEmpty())
+        }
+        var seriesOrderInput by remember(currentBook.seriesOrder) {
+            mutableStateOf(
+                currentBook.seriesOrder?.let { ord ->
+                    if (ord % 1f == 0f) ord.toInt().toString() else ord.toString()
+                }.orEmpty()
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { showSeriesDialog = false },
+            title = { Text("Série / Saga") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = seriesNameInput,
+                        onValueChange = { seriesNameInput = it },
+                        label = { Text("Nome da série") },
+                        placeholder = { Text("Ex.: Duna, O Senhor dos Anéis") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = seriesOrderInput,
+                        onValueChange = { raw ->
+                            val norm = raw.replace(',', '.')
+                            val filtered = buildString {
+                                var dot = false
+                                for (c in norm) {
+                                    if (c.isDigit()) append(c)
+                                    else if (c == '.' && !dot) {
+                                        append(c)
+                                        dot = true
+                                    }
+                                }
+                            }.take(5)
+                            seriesOrderInput = filtered
+                        },
+                        label = { Text("Número do volume (opcional)") },
+                        placeholder = { Text("Ex.: 1, 2, 2.5") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val cleanName = seriesNameInput.trim().takeIf { it.isNotEmpty() }
+                        val cleanOrder = seriesOrderInput.toFloatOrNull()?.takeIf { it > 0f && it.isFinite() }
+                        scope.launch {
+                            repository.updateBookSeries(currentBook.id, cleanName, cleanOrder)
+                            snackbarHostState.showSnackbar(
+                                if (cleanName != null) "Série atualizada!" else "Série removida."
+                            )
+                        }
+                        showSeriesDialog = false
+                    }
+                ) {
+                    Text("Salvar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSeriesDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }
 

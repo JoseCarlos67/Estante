@@ -21,13 +21,18 @@ Obrigado pelo interesse em contribuir com o **Estante**! Este projeto é open so
    ```
 3. Compile o projeto e rode os testes unitários antes de abrir o Pull Request:
    ```bash
+   # Android
    ./gradlew testDebugUnitTest assembleDebug
+
+   # Desktop (Linux / Windows)
+   python3 -m py_compile desktop/drive_sync.py desktop/estante_mapa.py
+   node --check desktop/ui/app.js
    ```
 
 ## Diretrizes para Pull Requests
 - Mantenha as alterações focadas e bem escopadas (um PR por correção ou funcionalidade).
 - Escreva ou atualize testes unitários quando alterar lógica de negócio (`domain/`, `data/backup/`, `data/repository/`).
-- Se alterar o schema do banco Room (`BookEntity` / `ReadingHistoryEntity`), adicione sempre uma `Migration` explícita em `EstanteDatabase.kt` para não apagar dados dos usuários.
+- Se alterar o schema do banco Room (`BookEntity`, `ReadingHistoryEntity`, `BookCharacterEntity` ou `CharacterRelationEntity`), adicione sempre uma `Migration` explícita em `EstanteDatabase.kt` para não apagar dados dos usuários.
 - Descreva claramente no PR o que mudou e, se houver mudanças visuais, inclua capturas de tela.
 
 ## Reportando Bugs ou Sugerindo Ideias

@@ -173,6 +173,7 @@ fun LibraryScreen(
                 book.authors.contains(searchQuery, ignoreCase = true) ||
                 book.tags.contains(searchQuery, ignoreCase = true) ||
                 (book.lentTo?.contains(searchQuery, ignoreCase = true) == true) ||
+                (book.seriesName?.contains(searchQuery, ignoreCase = true) == true) ||
                 (book.isbn?.contains(searchQuery, ignoreCase = true) == true)
 
             val matchesFilter = when (activeFilter) {

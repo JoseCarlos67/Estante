@@ -350,23 +350,54 @@ fun CharacterMapScreen(
                         )
                     }
                     if (characters.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                val slug = (book?.title ?: "mapa")
-                                    .lowercase()
-                                    .replace(Regex("[^a-z0-9]+"), "-")
-                                    .trim('-')
-                                    .ifBlank { "mapa" }
-                                exportJsonLauncher.launch("mapa-$slug.json")
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Upload,
-                                contentDescription = "Exportar mapa JSON",
-                                tint = ext.mutedText,
-                                modifier = Modifier.size(19.dp)
-                            )
+                        var showExportMenu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(
+                                onClick = { showExportMenu = true },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Upload,
+                                    contentDescription = "Exportar mapa",
+                                    tint = ext.mutedText,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            androidx.compose.material3.DropdownMenu(
+                                expanded = showExportMenu,
+                                onDismissRequest = { showExportMenu = false }
+                            ) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Exportar JSON (Desktop / Backup)") },
+                                    onClick = {
+                                        showExportMenu = false
+                                        val slug = (book?.title ?: "mapa")
+                                            .lowercase()
+                                            .replace(Regex("[^a-z0-9]+"), "-")
+                                            .trim('-')
+                                            .ifBlank { "mapa" }
+                                        exportJsonLauncher.launch("mapa-$slug.json")
+                                    }
+                                )
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Salvar imagem PNG na Galeria") },
+                                    onClick = {
+                                        showExportMenu = false
+                                        scope.launch {
+                                            CharacterMapPngRenderer.renderAndSaveToGallery(
+                                                context = context,
+                                                bookTitle = book?.title ?: "Estante",
+                                                characters = characters,
+                                                relations = relations
+                                            ).onSuccess {
+                                                snackbarHostState.showSnackbar("Mapa salvo em Pictures/Estante!")
+                                            }.onFailure { err ->
+                                                snackbarHostState.showSnackbar("Erro ao gerar PNG: ${err.message}")
+                                            }
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                     if (activeTab == 0 && characters.isNotEmpty()) {

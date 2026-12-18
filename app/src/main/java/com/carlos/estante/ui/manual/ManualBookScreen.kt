@@ -86,6 +86,8 @@ fun ManualBookScreen(
     var isbn by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(prefillIsbn.orEmpty()) }
     var publisher by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var publishedYear by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var seriesName by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var seriesOrder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var totalPages by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var narrator by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var durationHours by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
@@ -151,6 +153,10 @@ fun ManualBookScreen(
             isbn = current.isbn.orEmpty()
             publisher = current.publisher.orEmpty()
             publishedYear = current.publishedYear.orEmpty()
+            seriesName = current.seriesName.orEmpty()
+            seriesOrder = current.seriesOrder?.let { ord ->
+                if (ord % 1f == 0f) ord.toInt().toString() else ord.toString()
+            }.orEmpty()
             totalPages = current.totalPages.takeIf { it > 0 }?.toString().orEmpty()
             narrator = current.narrator.orEmpty()
             durationHours = (current.totalDurationMinutes / 60).takeIf { it > 0 }?.toString().orEmpty()
@@ -294,6 +300,42 @@ fun ManualBookScreen(
                 )
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = seriesName,
+                    onValueChange = { seriesName = it },
+                    label = { Text("Série / Saga (opcional)") },
+                    placeholder = { Text("Ex.: Duna, Harry Potter") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1.5f)
+                )
+                OutlinedTextField(
+                    value = seriesOrder,
+                    onValueChange = { raw ->
+                        val norm = raw.replace(',', '.')
+                        val filtered = buildString {
+                            var dot = false
+                            for (c in norm) {
+                                if (c.isDigit()) append(c)
+                                else if (c == '.' && !dot) {
+                                    append(c)
+                                    dot = true
+                                }
+                            }
+                        }.take(5)
+                        seriesOrder = filtered
+                    },
+                    label = { Text("Vol. #") },
+                    placeholder = { Text("1") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.weight(0.7f)
+                )
+            }
+
             Text("Formato", style = MaterialTheme.typography.labelLarge)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -404,6 +446,12 @@ fun ManualBookScreen(
                             val parsedHours = durationHours.take(4).toIntOrNull()?.coerceAtLeast(0) ?: 0
                             val parsedMins = durationMinutes.take(4).toIntOrNull()?.coerceAtLeast(0) ?: 0
                             val computedDuration = (parsedHours * 60) + parsedMins
+                            val cleanSeriesName = seriesName.trim().takeIf { it.isNotEmpty() }
+                            val cleanSeriesOrder = if (cleanSeriesName != null) {
+                                seriesOrder.toFloatOrNull()?.takeIf { it > 0f && it.isFinite() }
+                            } else {
+                                null
+                            }
                             val current = existingBook
                             if (current != null) {
                                 val clampedCurrentPage = if (parsedPages > 0) {
@@ -423,6 +471,8 @@ fun ManualBookScreen(
                                         isbn = cleanedIsbn,
                                         publisher = publisher.trim().takeIf { it.isNotEmpty() },
                                         publishedYear = publishedYear.trim().takeIf { it.isNotEmpty() },
+                                        seriesName = cleanSeriesName,
+                                        seriesOrder = cleanSeriesOrder,
                                         totalPages = parsedPages,
                                         currentPage = clampedCurrentPage,
                                         narrator = narrator.trim().takeIf { it.isNotEmpty() },
@@ -443,6 +493,8 @@ fun ManualBookScreen(
                                             isbn = cleanedIsbn,
                                             publisher = publisher.trim().takeIf { it.isNotEmpty() },
                                             publishedYear = publishedYear.trim().takeIf { it.isNotEmpty() },
+                                            seriesName = cleanSeriesName,
+                                            seriesOrder = cleanSeriesOrder,
                                             totalPages = parsedPages,
                                             narrator = narrator.trim().takeIf { it.isNotEmpty() },
                                             totalDurationMinutes = computedDuration,

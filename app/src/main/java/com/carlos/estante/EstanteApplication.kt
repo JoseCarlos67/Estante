@@ -76,6 +76,14 @@ class EstanteApplication : Application(), ImageLoaderFactory {
         applicationScope.launch {
             runCatching { autoDriveBackupCoordinator.observeAndSync() }
         }
+        // Keep home screen widget synced with any library or reading progress update
+        applicationScope.launch {
+            runCatching {
+                bookRepository.observeAllBooks().collect {
+                    com.carlos.estante.widget.EstanteReadingWidgetProvider.requestUpdate(this@EstanteApplication)
+                }
+            }
+        }
         // Quietly backfill missing covers and page counts once per app process start
         applicationScope.launch {
             runCatching {

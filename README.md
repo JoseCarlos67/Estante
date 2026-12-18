@@ -58,21 +58,24 @@ Clique no botão correspondente abaixo para baixar a versão mais recente (sem p
 ### Cadastro e Identificação de Edições
 - **Leitor de código de barras (CameraX + ML Kit)**: escaneie o código EAN-13/ISBN na contracapa para puxar a edição exata.
 - **Busca paralela por nome, autor ou ISBN**: consulta simultânea em **BrasilAPI (CBL)**, **Open Library** e **Google Books** (com circuit-breaker para cota 429, cache em memória, retry automático e cache permanente offline das capas via Coil).
-- **Cadastro e edição manual**: adicione ou edite qualquer campo, incluindo **foto da capa pela galeria** salva localmente no aparelho.
+- **Prevenção automática de duplicatas**: impede cadastrar o mesmo livro duas vezes (comparando ISBN-10/ISBN-13 e título + autor normalizados) tanto na busca quanto no cadastro manual.
+- **Cadastro e edição manual**: adicione ou edite qualquer campo, incluindo **série/saga e número do volume** e **foto da capa pela galeria** redimensionada automaticamente.
 
-### Acompanhamento de Leitura, Notas e Empréstimos
+### Acompanhamento de Leitura, Séries, Notas e Empréstimos
 - **Datas automáticas e editáveis**: iniciar ou concluir uma leitura preenche as datas automaticamente (ajustáveis pelo calendário).
-- **Progresso editável**: atualize facilmente páginas, horas/minutos ou `%`, com edição rápida do **total de páginas** ou **duração total do áudio** e indicador incremental no histórico (`Página 85 → 120 (+35 págs.)`).
-- **Histórico e Notas separados**: abas independentes para **`Histórico`** (linha do tempo de progresso e marcos) e **`Notas`** (citações e reflexões com página de referência opcional), permitindo anotar tanto de forma avulsa quanto no momento de registrar um progresso.
+- **Progresso editável**: atualize facilmente páginas, horas/minutos ou `%` (com suporte a vírgula decimal), edição rápida do **total de páginas** ou **duração total do áudio** e indicador incremental no histórico (`Página 85 → 120 (+35 págs.)`).
+- **Séries / Sagas com ordem**: agrupe livros de uma mesma saga com número do volume (ex.: *Duna · #1*), acompanhe quantos livros da série já foram lidos (`2 de 3 lidos`) e filtre pela busca.
+- **Histórico e Notas separados + Exportação Markdown (`.md`)**: abas independentes para **`Histórico`** e **`Notas`**, com botão para exportar todas as notas, resenha e citações em arquivo **`.md`** limpo (pronto para Obsidian, Notion ou estudos).
+- **Widget "Lendo agora" na tela inicial do Android**: acompanhe seu livro atual, barra de progresso e porcentagem direto da tela inicial e toque para abrir a edição.
 - **Meias estrelas (0,5 a 5,0) e Releituras**: avalie com precisão de meia estrela e inicie **releituras** preservando todo o histórico anterior.
 - **Favoritos, Posse, Tags e Empréstimos**: marque livros favoritos (❤️), indique se possui na estante (*Tenho na estante*), organize com **tags personalizadas** e controle **empréstimos** com nome, data e registro rápido de devolução.
 
 ### Mapa de Personagens e Relações
-- **Grafo interativo com física de repulsão**: arraste personagens livremente com repulsão automática em tempo real entre nós vizinhos, pan & zoom proporcional, **auto-organização por forças** e enquadramento automático na tela.
+- **Grafo interativo com física de repulsão**: arraste personagens livremente com repulsão automática em tempo real entre nós vizinhos, pan & zoom proporcional (focado nos dedos), **auto-organização por forças** e enquadramento automático na tela.
 - **Modo Lista com busca**: busque rapidamente por nome, apelido, descrição ou grupo/papel.
 - **10 grupos padrão + grupos personalizados por livro**: classifique personagens entre *Protagonista*, *Antagonista*, *Aliado*, *Família*, *Mentor*, *Romance*, *Rival*, *Histórico / Filósofo*, *Facção / Grupo* e *Secundário*, ou crie **grupos personalizados com cor própria** exclusivos para cada livro.
-- **Relações direcionadas ou mútuas**: conecte personagens com rótulos livres e cores por tipo (*Família*, *Romance*, *Aliado*, *Conflito*, *Outro*).
-- **Reuso e compartilhamento**: importe personagens de outro livro da mesma saga, exporte/importe mapas individuais em **JSON** e sincronize tudo automaticamente no backup.
+- **Relações direcionadas ou mútuas**: conecte personagens com rótulos livres, cores por tipo (*Família*, *Romance*, *Aliado*, *Conflito*, *Outro*) e suporte a múltiplas relações entre o mesmo par sem sobreposição.
+- **Reuso, JSON e PNG**: importe personagens de outro livro da mesma saga, exporte/importe mapas em **JSON**, salve o mapa como **imagem PNG na Galeria** direto no Android e sincronize tudo automaticamente no backup.
 
 ### Compartilhamento para Redes Sociais e Retrospectiva Anual
 - **Gerador de Posts / Templates**: crie imagens em alta resolução no formato **Story (1080×1920)** ou **Miniatura (1080×540)** com prévia ao vivo, fundo com capa desfocada / cor sólida / **PNG transparente**, avaliação com meias estrelas, progresso e card de nota/citação.
@@ -82,9 +85,10 @@ Clique no botão correspondente abaixo para baixar a versão mais recente (sem p
 - **Histórico & Estatísticas**: meta anual editável, métricas do ano e totais, gráfico mensal de leituras (com destaque para o mês atual), ritmo diário (`págs/dia`), média mensal, sequência de dias lendo (*streak*), top autores, top editoras e atividade recente.
 - **Tela dedicada de Configurações**:
   - **Aparência**: seletor de modo (**Claro / Escuro / Sistema**) e **4 paletas de cores** (*Tinta & Índigo*, *Esmeralda*, *Ametista* e *Âmbar & Carvão*) com tema escuro de alto contraste e **ícone dinâmico do app**.
-  - **Backup no Google Drive**: sincronização segura na pasta privada (`appDataFolder`) da sua conta Google com **Backup automático** e mesclagem inteligente sem sobrescrever alterações remotas (incluindo livros, histórico, notas e mapas de personagens).
+  - **Backup no Google Drive**: sincronização segura na pasta privada (`appDataFolder`) da sua conta Google com **Backup automático**, exibição do e-mail conectado, botão **Trocar conta** e mesclagem inteligente com registros de exclusão (*tombstones*), garantindo que livros, personagens ou relações apagados nunca voltem no sync.
   - **Importar / Exportar CSV (Skoob / Goodreads)**: importe sua estante sem duplicar livros existentes (com busca paralela automática de capas e páginas) ou exporte todo seu acervo para planilhas.
   - **Backup local em JSON**: exportação e restauração completa em arquivo `.json`.
+  - **Sobre & Atualizações**: exibe a versão instalada e permite verificar novas versões nas Releases do GitHub.
 
 ### App Desktop (Linux & Windows) — Editor de Mapa de Personagens
 O projeto inclui um aplicativo desktop para **Linux e Windows** em [desktop/](desktop/) para montar e editar árvores de personagens confortavelmente com mouse e teclado no PC, 100% compatível com o formato JSON do Android:
@@ -119,14 +123,14 @@ O projeto inclui um aplicativo desktop para **Linux e Windows** em [desktop/](de
     powershell -ExecutionPolicy Bypass -File .\desktop\install-windows.ps1
     ```
 
-Inclui ícone próprio (`.svg`, `.png` e `.ico`), **sincronização automática bidirecional com o Google Drive** (mesmo arquivo `estante-backup.json` do Android, com seletor de livros da sua estante e salvamento automático a cada 3s), a mesma física de repulsão do Android, os 10 grupos padrão + grupos personalizados por livro, exportação em **JSON** e **PNG**, além de envio em 1 clique direto para a pasta **Downloads** do celular conectado via USB (`ADB`).
+Inclui ícone próprio (`.svg`, `.png` e `.ico`), **Desfazer / Refazer (`Ctrl+Z` / `Ctrl+Y`)**, **sincronização automática bidirecional com o Google Drive** (mesmo arquivo `estante-backup.json` do Android, com seletor de livros da sua estante e salvamento automático a cada 3s), a mesma física de repulsão do Android, os 10 grupos padrão + grupos personalizados por livro, exportação em **JSON** e **PNG**, além de envio em 1 clique direto para a pasta **Downloads** do celular conectado via USB (`ADB`).
 
 ---
 
 ## Tecnologias Utilizadas
 
 - **Linguagem & UI**: Kotlin 2.0, Jetpack Compose, Material 3 (`Icons.Rounded`), Navigation Compose
-- **Persistência local**: Room (SQLite com migrações `v1 → v2 → v3 → v4 → v5`), DataStore Preferences
+- **Persistência local**: Room (SQLite com migrações `v1 → v2 → v3 → v4 → v5 → v6`), DataStore Preferences
 - **Câmera & Código de barras**: CameraX + Google ML Kit Barcode Scanning
 - **Rede & Imagens**: OkHttp (pool HTTP compartilhado), Kotlinx Serialization, Coil (cache offline persistente)
 - **Nuvem**: Google Play Services Auth (`AuthorizationClient`) + Google Drive REST API v3
@@ -136,9 +140,9 @@ Inclui ícone próprio (`.svg`, `.png` e `.ico`), **sincronização automática 
 ## Como Compilar e Executar
 
 ### Requisitos
-- **JDK 17+**
-- **Android SDK 35** (`compileSdk = 35`, `minSdk = 26`)
-- **Android Studio** (Ladybug ou mais recente) ou Gradle Wrapper via terminal
+- **Android**: **JDK 17+**, **Android SDK 35** (`compileSdk = 35`, `minSdk = 26`), **Android Studio** (Ladybug ou mais recente) ou Gradle Wrapper via terminal.
+- **Desktop (Linux — código-fonte)**: **Python 3.10+** e opcionalmente GTK 4 + WebKit 6 (`python3-gobject`, `gtk4`, `webkitgtk6.0` — sem eles, abre automaticamente em modo app no Chrome/Chromium).
+- **Desktop (Windows)**: nenhuma dependência usando `Estante-Mapa.exe`; para rodar do código-fonte, **Python 3.10+** (ou instalação automática via `estante-mapa.bat` com `winget`).
 
 ### Build pela linha de comando
 ```bash
@@ -176,12 +180,13 @@ app/src/main/java/com/carlos/estante/
 ├── data/
 │   ├── backup/        # BackupManager (JSON + merge), SkoobCsvImporter (CSV import/export),
 │   │                  # GoogleDriveBackupClient e AutoDriveBackupCoordinator
-│   ├── local/         # Entidades Room, BookDao, CharacterDao, EstanteDatabase (v5) e UserPreferencesRepository
+│   ├── local/         # Entidades Room, BookDao, CharacterDao, EstanteDatabase (v6) e UserPreferencesRepository
 │   ├── remote/        # BookLookupService (BrasilAPI, Open Library, Google Books)
 │   └── repository/    # BookRepository
-├── domain/            # StatusTransitionHelper e StatsCalculator
+├── domain/            # BookDuplicateMatcher, StatusTransitionHelper e StatsCalculator
+├── widget/            # EstanteReadingWidgetProvider (Widget "Lendo agora" na tela inicial)
 └── ui/
-    ├── characters/    # CharacterMapScreen (grafo interativo, grupos personalizados) e CharacterGraphPhysics
+    ├── characters/    # CharacterMapScreen, CharacterGraphPhysics e CharacterMapPngRenderer
     ├── components/    # BookCover, EditorialCard, StarRatingBar (meias estrelas), badges e formatadores
     ├── detail/        # BookDetailScreen (progresso, notas, tags, empréstimos e releituras)
     ├── library/       # LibraryScreen (Lista, Grade, ordenação, filtros) e Bookshelf3D
