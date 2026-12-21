@@ -12,29 +12,37 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +54,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -58,10 +70,17 @@ import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val ScannerSurfaceDim = Color(0xFF101012)
+private val ScannerHeaderBg = Color(0xD9161618)
+private val ScannerCardBg = Color(0xFF202024)
+private val ScannerBorder = Color(0xFF383840)
+private val ScannerOnSurface = Color(0xFFF2F2F4)
+private val ScannerMuted = Color(0xFFA8A8B3)
+
 @Composable
 fun BarcodeScannerScreen(
     onBarcodeScanned: (String) -> Unit,
+    onManualEntry: () -> Unit = {},
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -73,6 +92,8 @@ fun BarcodeScannerScreen(
     }
     var torchEnabled by remember { mutableStateOf(false) }
     var boundCamera by remember { mutableStateOf<Camera?>(null) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+    val accentColor = MaterialTheme.colorScheme.primary
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -86,130 +107,256 @@ fun BarcodeScannerScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Ler código de barras (ISBN)") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
-                    }
-                },
-                actions = {
-                    if (hasCameraPermission && boundCamera?.cameraInfo?.hasFlashUnit() == true) {
-                        IconButton(
-                            onClick = {
-                                val cam = boundCamera ?: return@IconButton
-                                if (cam.cameraInfo.hasFlashUnit()) {
-                                    torchEnabled = !torchEnabled
-                                    cam.cameraControl.enableTorch(torchEnabled)
-                                }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                                contentDescription = "Lanterna"
-                            )
-                        }
-                    }
-                }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ScannerSurfaceDim)
+    ) {
+        if (hasCameraPermission) {
+            CameraBarcodePreview(
+                onCameraBound = { boundCamera = it },
+                onIsbnDetected = onBarcodeScanned,
+                onCameraError = { cameraError = it }
             )
         }
-    ) { innerPadding ->
-        if (!hasCameraPermission) {
-            Column(
+
+        // Translucent Stitch header overlaying top of camera
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .background(ScannerHeaderBg)
+                .statusBarsPadding()
+        ) {
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "Permissão de câmera necessária",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Autorize o uso da câmera para escanear o código de barras ISBN do livro.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                    Text("Permitir câmera")
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                androidx.compose.material3.OutlinedButton(
-                    onClick = {
-                        runCatching {
-                            val intent = android.content.Intent(
-                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                android.net.Uri.fromParts("package", context.packageName, null)
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = onNavigateBack,
+                        shape = CircleShape,
+                        color = ScannerCardBg,
+                        border = BorderStroke(1.dp, ScannerBorder),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Voltar",
+                                tint = ScannerOnSurface,
+                                modifier = Modifier.size(20.dp)
                             )
-                            context.startActivity(intent)
                         }
                     }
-                ) {
-                    Text("Abrir configurações do app")
+                    Text(
+                        text = "Ler código de barras (ISBN)",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = ScannerOnSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (hasCameraPermission && boundCamera?.cameraInfo?.hasFlashUnit() == true) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        onClick = {
+                            val cam = boundCamera ?: return@Surface
+                            if (cam.cameraInfo.hasFlashUnit()) {
+                                torchEnabled = !torchEnabled
+                                cam.cameraControl.enableTorch(torchEnabled)
+                            }
+                        },
+                        shape = CircleShape,
+                        color = if (torchEnabled) accentColor.copy(alpha = 0.22f) else ScannerCardBg,
+                        border = BorderStroke(
+                            1.dp,
+                            if (torchEnabled) accentColor else ScannerBorder
+                        ),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                                contentDescription = "Alternar lanterna",
+                                tint = if (torchEnabled) accentColor else ScannerOnSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             }
-        } else {
-            var cameraError by remember { mutableStateOf<String?>(null) }
-            Box(
+            HorizontalDivider(thickness = 1.dp, color = ScannerBorder)
+        }
+
+        if (!hasCameraPermission) {
+            Surface(
+                color = ScannerCardBg,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, ScannerBorder),
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
             ) {
-                CameraBarcodePreview(
-                    onCameraBound = { boundCamera = it },
-                    onIsbnDetected = onBarcodeScanned,
-                    onCameraError = { cameraError = it }
-                )
-
-                if (cameraError != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp)
-                    ) {
-                        Text(
-                            text = cameraError.orEmpty(),
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                } else {
-                    // Viewfinder reticle overlay
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(width = 280.dp, height = 160.dp)
-                            .border(
-                                width = 3.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                                shape = RoundedCornerShape(16.dp)
-                            )
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VideocamOff,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(34.dp)
                     )
-
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.65f),
+                    Text(
+                        text = "Permissão de câmera necessária",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ScannerOnSurface,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = "Autorize o uso da câmera para escanear o código de barras ISBN na contracapa do livro.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ScannerMuted,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Button(
+                        onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 36.dp, start = 24.dp, end = 24.dp)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "Aponte a câmera para o código de barras ISBN na contracapa do livro",
-                            color = Color.White,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                        )
+                        Text("Permitir câmera")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                val intent = android.content.Intent(
+                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.fromParts("package", context.packageName, null)
+                                )
+                                context.startActivity(intent)
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ScannerBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Abrir configurações do app", color = ScannerOnSurface)
                     }
                 }
+            }
+        } else if (cameraError != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp)
+            ) {
+                Text(
+                    text = cameraError.orEmpty(),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(18.dp)
+                )
+            }
+        } else {
+            // Centered Stitch viewfinder reticle
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 296.dp, height = 188.dp)
+                        .background(
+                            color = ScannerSurfaceDim.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(20.dp)
+                        )
+                        .border(
+                            width = 2.dp,
+                            color = accentColor,
+                            shape = RoundedCornerShape(20.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Horizontal laser guide line
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .height(2.dp)
+                            .background(
+                                color = accentColor.copy(alpha = 0.85f),
+                                shape = CircleShape
+                            )
+                    )
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = ScannerHeaderBg,
+                    border = BorderStroke(1.dp, ScannerBorder)
+                ) {
+                    Text(
+                        text = "ISBN · EAN-13",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = accentColor,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+
+        // Bottom instruction pill + manual entry link
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (hasCameraPermission && cameraError == null) {
+                Surface(
+                    color = ScannerCardBg.copy(alpha = 0.92f),
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, ScannerBorder)
+                ) {
+                    Text(
+                        text = "Aponte a câmera para o código de barras do livro",
+                        color = ScannerOnSurface,
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                    )
+                }
+            }
+            TextButton(onClick = onManualEntry) {
+                Text(
+                    text = "Digitar ISBN manualmente",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = accentColor
+                )
             }
         }
     }

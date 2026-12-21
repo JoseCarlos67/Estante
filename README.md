@@ -63,7 +63,7 @@ Clique no botão correspondente abaixo para baixar a versão mais recente (sem p
 
 ### Acompanhamento de Leitura, Séries, Notas e Empréstimos
 - **Datas automáticas e editáveis**: iniciar ou concluir uma leitura preenche as datas automaticamente (ajustáveis pelo calendário).
-- **Progresso editável**: atualize facilmente páginas, horas/minutos ou `%` (com suporte a vírgula decimal), edição rápida do **total de páginas** ou **duração total do áudio** e indicador incremental no histórico (`Página 85 → 120 (+35 págs.)`).
+- **Bottom Sheet editorial de progresso e notas**: registre páginas, horas/minutos ou `%` (com cálculo ao vivo da porcentagem/página equivalente) e salve citações/reflexões no mesmo fluxo limpo, além de edição rápida do **total de páginas** ou **duração total do áudio** e indicador incremental no histórico (`Página 85 → 120 (+35 págs.)`).
 - **Séries / Sagas com ordem**: agrupe livros de uma mesma saga com número do volume (ex.: *Duna · #1*), acompanhe quantos livros da série já foram lidos (`2 de 3 lidos`) e filtre pela busca.
 - **Histórico e Notas separados + Exportação Markdown (`.md`)**: abas independentes para **`Histórico`** e **`Notas`**, com botão para exportar todas as notas, resenha e citações em arquivo **`.md`** limpo (pronto para Obsidian, Notion ou estudos).
 - **Widget "Lendo agora" na tela inicial do Android**: acompanhe seu livro atual, barra de progresso e porcentagem direto da tela inicial e toque para abrir a edição.
@@ -71,8 +71,8 @@ Clique no botão correspondente abaixo para baixar a versão mais recente (sem p
 - **Favoritos, Posse, Tags e Empréstimos**: marque livros favoritos (❤️), indique se possui na estante (*Tenho na estante*), organize com **tags personalizadas** e controle **empréstimos** com nome, data e registro rápido de devolução.
 
 ### Mapa de Personagens e Relações
-- **Grafo interativo com física de repulsão**: arraste personagens livremente com repulsão automática em tempo real entre nós vizinhos, pan & zoom proporcional (focado nos dedos), **auto-organização por forças** e enquadramento automático na tela.
-- **Modo Lista com busca**: busque rapidamente por nome, apelido, descrição ou grupo/papel.
+- **Grafo interativo com layout hierárquico e Modo Foco**: canvas pontilhado com moldura editorial, arraste livre com repulsão em tempo real, pan & zoom focado nos dedos, **auto-organização hierárquica** limpa, **Modo Foco** (destaca as conexões do personagem selecionado), curvas Bézier suaves (tracejadas em vermelho para conflitos) e controles circulares integrados ao canvas (**Centralizar**, **Conectar** e **Novo personagem**).
+- **Inspetor completo e Modo Lista**: visualize a descrição integral do personagem ao tocar no nó ou alterne para o modo Lista com busca por nome, apelido, descrição ou grupo/papel.
 - **10 grupos padrão + grupos personalizados por livro**: classifique personagens entre *Protagonista*, *Antagonista*, *Aliado*, *Família*, *Mentor*, *Romance*, *Rival*, *Histórico / Filósofo*, *Facção / Grupo* e *Secundário*, ou crie **grupos personalizados com cor própria** exclusivos para cada livro.
 - **Relações direcionadas ou mútuas**: conecte personagens com rótulos livres, cores por tipo (*Família*, *Romance*, *Aliado*, *Conflito*, *Outro*) e suporte a múltiplas relações entre o mesmo par sem sobreposição.
 - **Reuso, JSON e PNG**: importe personagens de outro livro da mesma saga, exporte/importe mapas em **JSON**, salve o mapa como **imagem PNG na Galeria** direto no Android e sincronize tudo automaticamente no backup.
@@ -81,14 +81,19 @@ Clique no botão correspondente abaixo para baixar a versão mais recente (sem p
 - **Gerador de Posts / Templates**: crie imagens em alta resolução no formato **Story (1080×1920)** ou **Miniatura (1080×540)** com prévia ao vivo, fundo com capa desfocada / cor sólida / **PNG transparente**, avaliação com meias estrelas, progresso e card de nota/citação.
 - **Retrospectiva Anual ("Wrapped")**: gere e compartilhe um card PNG vertical (`1080×1920`) com o resumo do seu ano literário (livros lidos, páginas, horas de audiobook, nota média, ritmo diário, capas dos destaques e autores mais lidos).
 
-### Estatísticas, Configurações, CSV e Backup
+### Estatísticas, Temas, Ícones Personalizáveis, CSV e Backup
 - **Histórico & Estatísticas**: meta anual editável, métricas do ano e totais, gráfico mensal de leituras (com destaque para o mês atual), ritmo diário (`págs/dia`), média mensal, sequência de dias lendo (*streak*), top autores, top editoras e atividade recente.
 - **Tela dedicada de Configurações**:
-  - **Aparência**: seletor de modo (**Claro / Escuro / Sistema**) e **4 paletas de cores** (*Tinta & Índigo*, *Esmeralda*, *Ametista* e *Âmbar & Carvão*) com tema escuro de alto contraste e **ícone dinâmico do app**.
+  - **Aparência e 4 Paletas de Cores**: alterne entre **Claro / Escuro / Sistema** e escolha entre **Terracota** (*Warm Paper & Espresso*), **Esmeralda**, **Ametista** e **E-Ink** (tema monocromático de alto contraste inspirado em leitores digitais).
+  - **Ícone do Aplicativo Personalizável (3 estilos × 4 temas)**: escolha dentro do próprio app entre **Monograma `e.`** *(ícone principal da marca)*, **Estante** ou **Livro aberto** — o ícone na tela inicial do Android acompanha automaticamente o tema escolhido!
   - **Backup no Google Drive**: sincronização segura na pasta privada (`appDataFolder`) da sua conta Google com **Backup automático**, exibição do e-mail conectado, botão **Trocar conta** e mesclagem inteligente com registros de exclusão (*tombstones*), garantindo que livros, personagens ou relações apagados nunca voltem no sync.
   - **Importar / Exportar CSV (Skoob / Goodreads)**: importe sua estante sem duplicar livros existentes (com busca paralela automática de capas e páginas) ou exporte todo seu acervo para planilhas.
   - **Backup local em JSON**: exportação e restauração completa em arquivo `.json`.
   - **Sobre & Atualizações**: exibe a versão instalada e permite verificar novas versões nas Releases do GitHub.
+
+<p align="center">
+  <img src="docs/screenshots/icones-temas.png" alt="Ícones personalizáveis do Estante nos 4 temas (Terracota, Esmeralda, Ametista e E-Ink)" width="460" />
+</p>
 
 ### App Desktop (Linux & Windows) — Editor de Mapa de Personagens
 O projeto inclui um aplicativo desktop para **Linux e Windows** em [desktop/](desktop/) para montar e editar árvores de personagens confortavelmente com mouse e teclado no PC, 100% compatível com o formato JSON do Android:
@@ -187,16 +192,16 @@ app/src/main/java/com/carlos/estante/
 ├── widget/            # EstanteReadingWidgetProvider (Widget "Lendo agora" na tela inicial)
 └── ui/
     ├── characters/    # CharacterMapScreen, CharacterGraphPhysics e CharacterMapPngRenderer
-    ├── components/    # BookCover, EditorialCard, StarRatingBar (meias estrelas), badges e formatadores
+    ├── components/    # BookCover, EditorialCard, ProgressNoteBottomSheet, StarRatingBar e badges
     ├── detail/        # BookDetailScreen (progresso, notas, tags, empréstimos e releituras)
     ├── library/       # LibraryScreen (Lista, Grade, ordenação, filtros) e Bookshelf3D
     ├── manual/        # ManualBookScreen (cadastro/edição + galeria)
     ├── scanner/       # BarcodeScannerScreen (CameraX + ML Kit)
     ├── search/        # SearchBookScreen
-    ├── settings/      # SettingsScreen (temas, paletas, Google Drive, CSV e backup JSON)
+    ├── settings/      # SettingsScreen (temas, paletas, ícones, Google Drive, CSV e backup JSON)
     ├── share/         # PostGeneratorScreen, PostImageRenderer e WrappedImageRenderer
     ├── stats/         # StatsScreen (meta anual, estatísticas, retrospectiva e atividade recente)
-    └── theme/         # EstanteTheme (4 paletas Claro/Escuro) e AppIconManager
+    └── theme/         # EstanteTheme (Terracota, Esmeralda, Ametista, E-Ink) e AppIconManager (3 estilos × 4 temas)
 
 desktop/
 ├── estante_mapa.py          # App desktop cross-platform (GTK 4 no Linux; pywebview / Edge no Windows)

@@ -25,15 +25,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BrightnessAuto
-import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlos.estante.data.local.AppThemeMode
 import com.carlos.estante.data.local.UserPreferencesRepository
 import com.carlos.estante.data.local.model.BookFormat
+import com.carlos.estante.data.local.model.HistoryEntryType
 import com.carlos.estante.data.local.model.ReadingStatus
 import com.carlos.estante.data.repository.BookRepository
 import com.carlos.estante.domain.StatsCalculator
@@ -82,7 +87,7 @@ private val MONTH_LABELS = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "
 fun StatsScreen(
     repository: BookRepository,
     themeMode: AppThemeMode,
-    onSelectTheme: (AppThemeMode) -> Unit,
+    onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit,
     onBookClick: (Long) -> Unit
 ) {
@@ -136,7 +141,7 @@ fun StatsScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Sua jornada literária e estatísticas",
+                            text = "Sua jornada literária em $currentYear",
                             style = MaterialTheme.typography.bodySmall,
                             color = ext.mutedText
                         )
@@ -152,20 +157,13 @@ fun StatsScreen(
                             modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .clickable {
-                                    val next = when (themeMode) {
-                                        AppThemeMode.SYSTEM -> AppThemeMode.DARK
-                                        AppThemeMode.DARK -> AppThemeMode.LIGHT
-                                        AppThemeMode.LIGHT -> AppThemeMode.SYSTEM
-                                    }
-                                    onSelectTheme(next)
-                                }
+                                .clickable { onToggleTheme() }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = when (themeMode) {
                                         AppThemeMode.LIGHT -> Icons.Rounded.LightMode
-                                        AppThemeMode.DARK -> Icons.Rounded.DarkMode
+                                        AppThemeMode.DARK -> Icons.Rounded.Bedtime
                                         AppThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
                                     },
                                     contentDescription = "Alternar tema (${themeMode.label})",
@@ -213,8 +211,9 @@ fun StatsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Meta anual de leitura",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = ext.mutedText
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
@@ -257,8 +256,8 @@ fun StatsScreen(
                             trackColor = ext.softSurface,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .height(11.dp)
+                                .clip(RoundedCornerShape(6.dp))
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         val pctText = "${(goalProgress * 100).toInt()}% concluído"
@@ -442,7 +441,7 @@ fun StatsScreen(
                                 RhythmSubCard(
                                     label = "Nota média",
                                     value = avgRatingLabel,
-                                    valueColor = Color(0xFFF59E0B),
+                                    valueColor = MaterialTheme.colorScheme.tertiary,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -597,24 +596,44 @@ fun StatsScreen(
                 }
             }
 
-            // Recent reading history across all books
-            if (recentHistory.isNotEmpty()) {
+            // Recent reading history across all books — Stitch grouped card with dividers
+            val visibleHistory = recentHistory.take(10).filter { booksById[it.bookId] != null }
+            if (visibleHistory.isNotEmpty()) {
                 item {
                     Text(
                         text = "Atividade recente",
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
-                items(recentHistory.take(10), key = { it.id }) { entry ->
-                    val book = booksById[entry.bookId]
-                    if (book != null) {
-                        EditorialCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { onBookClick(book.id) }
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
+                item {
+                    EditorialCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            visibleHistory.forEachIndexed { idx, entry ->
+                                val book = booksById[entry.bookId] ?: return@forEachIndexed
+                                val isFinished = entry.entryType == HistoryEntryType.FINISHED
+                                val detailPart = when {
+                                    isFinished -> "Concluído"
+                                    entry.durationMinutes != null -> formatDurationMinutes(entry.durationMinutes)
+                                    entry.pageNumber != null -> "Pág. ${entry.pageNumber}"
+                                    entry.percentage != null -> "${entry.percentage.toInt()}%"
+                                    entry.note.isNotBlank() -> "Nota"
+                                    else -> "Atualização"
+                                }
+                                val pctLabel = when {
+                                    isFinished -> "100%"
+                                    entry.percentage != null -> "${entry.percentage.toInt()}%"
+                                    entry.pageNumber != null && book.totalPages > 0 ->
+                                        "${((entry.pageNumber.toFloat() / book.totalPages) * 100f).toInt().coerceIn(0, 100)}%"
+                                    entry.durationMinutes != null && book.totalDurationMinutes > 0 ->
+                                        "${((entry.durationMinutes.toFloat() / book.totalDurationMinutes) * 100f).toInt().coerceIn(0, 100)}%"
+                                    else -> null
+                                }
+
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onBookClick(book.id) }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -623,46 +642,48 @@ fun StatsScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(
-                                            imageVector = book.format.icon(),
-                                            contentDescription = book.format.label,
-                                            tint = if (book.isAudiobook) ext.tealAccent else ext.mutedText,
-                                            modifier = Modifier.size(15.dp)
+                                            imageVector = if (isFinished) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.MenuBook,
+                                            contentDescription = null,
+                                            tint = if (isFinished) ext.tealAccent else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = book.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    val rightMeta = buildString {
-                                        append(formatEpochMillisDateOnly(entry.recordedAt))
-                                        if (entry.durationMinutes != null) {
-                                            append(" · ${formatDurationMinutes(entry.durationMinutes)}")
-                                        } else if (entry.pageNumber != null) {
-                                            append(" · Pág. ${entry.pageNumber}")
-                                        } else if (entry.percentage != null) {
-                                            append(" · ${entry.percentage.toInt()}%")
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${book.title} • $detailPart",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = formatEpochMillisDateOnly(entry.recordedAt),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = ext.mutedText,
+                                                maxLines = 1
+                                            )
+                                            if (entry.note.isNotBlank()) {
+                                                Text(
+                                                    text = entry.note,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = ext.mutedText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
-                                    Text(
-                                        text = rightMeta,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ext.mutedText,
-                                        maxLines = 1
-                                    )
+                                    if (pctLabel != null) {
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = pctLabel,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isFinished) ext.tealAccent else MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
-                                if (entry.note.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = entry.note,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = ext.mutedText,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                if (idx < visibleHistory.lastIndex) {
+                                    HorizontalDivider(color = ext.cardBorder, thickness = 1.dp)
                                 }
                             }
                         }

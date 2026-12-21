@@ -31,28 +31,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -186,37 +186,42 @@ fun PostGeneratorScreen(
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Top bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onNavigateBack, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Voltar"
-                        )
+            // Stitch Top bar: circular 36dp Back button + "Gerar post" + 1dp divider
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = ext.cardBackground,
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable { onNavigateBack() }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Voltar",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "Gerar post",
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-                TextButton(onClick = onNavigateBack) {
-                    Text("Fechar", color = ext.mutedText)
-                }
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = ext.cardBorder, thickness = 1.dp)
             }
 
             // Live Preview Section
-            Text(
-                text = "Preview",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -247,87 +252,244 @@ fun PostGeneratorScreen(
                 }
             }
 
-            // Generate Final Image CTA
-            Button(
-                onClick = {
-                    scope.launch {
-                        isGenerating = true
-                        val fullRes = withContext(Dispatchers.Default) {
-                            PostImageRenderer.renderBitmap(
-                                book = currentBook,
-                                coverBitmap = coverBitmap,
-                                config = config,
-                                scaleFactor = 1f
-                            )
-                        }
-                        generatedBitmap = fullRes
-                        isGenerating = false
-                    }
-                },
-                enabled = !isGenerating,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp)
-            ) {
-                if (isGenerating) {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                Text("Gerar imagem final", style = MaterialTheme.typography.labelLarge)
+            // Helper to render full-res bitmap for quick actions
+            suspend fun renderFullRes(): Bitmap = withContext(Dispatchers.Default) {
+                PostImageRenderer.renderBitmap(
+                    book = currentBook,
+                    coverBitmap = coverBitmap,
+                    config = config,
+                    scaleFactor = 1f
+                )
             }
 
-            // Layout Type (Story / Miniatura)
+            // Generate Final Image CTA + 3 direct action buttons (Stitch layout)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            isGenerating = true
+                            generatedBitmap = renderFullRes()
+                            isGenerating = false
+                        }
+                    },
+                    enabled = !isGenerating,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                ) {
+                    if (isGenerating) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.IosShare,
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Gerar imagem final", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ext.cardBackground,
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = !isGenerating) {
+                                scope.launch {
+                                    isGenerating = true
+                                    runCatching {
+                                        val bmp = renderFullRes()
+                                        val uri = PostImageRenderer.saveToShareCache(context, bmp)
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "image/png"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            clipData = ClipData.newRawUri("Estante Post", uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(Intent.createChooser(shareIntent, "Compartilhar leitura"))
+                                    }.onFailure { err ->
+                                        snackbarHostState.showSnackbar("Erro ao compartilhar: ${err.message}")
+                                    }
+                                    isGenerating = false
+                                }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Compartilhar", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ext.cardBackground,
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = !isGenerating) {
+                                scope.launch {
+                                    isGenerating = true
+                                    runCatching {
+                                        val bmp = renderFullRes()
+                                        val uri = PostImageRenderer.saveToShareCache(context, bmp)
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(
+                                            ClipData.newUri(context.contentResolver, "Estante Post", uri)
+                                        )
+                                    }.onSuccess {
+                                        snackbarHostState.showSnackbar("Imagem copiada para a área de transferência!")
+                                    }.onFailure { err ->
+                                        snackbarHostState.showSnackbar("Erro ao copiar: ${err.message}")
+                                    }
+                                    isGenerating = false
+                                }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Copiar", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ext.cardBackground,
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = !isGenerating) {
+                                scope.launch {
+                                    isGenerating = true
+                                    val bmp = renderFullRes()
+                                    PostImageRenderer.saveToGallery(context, bmp, currentBook.title)
+                                        .onSuccess {
+                                            snackbarHostState.showSnackbar("Salvo na Galeria (Pictures/Estante)!")
+                                        }
+                                        .onFailure { err ->
+                                            snackbarHostState.showSnackbar("Erro ao salvar: ${err.message}")
+                                        }
+                                    isGenerating = false
+                                }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Baixar", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    }
+                }
+            }
+
+            // Layout Type (Story / Miniatura) & Background Mode — Stitch segmented controls
             EditorialCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text("Tipo", style = MaterialTheme.typography.labelLarge)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        PostLayoutType.entries.forEach { type ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable {
-                                    config = config.copy(layoutType = type)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ext.softSurface,
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            PostLayoutType.entries.forEach { type ->
+                                val selected = config.layoutType == type
+                                Surface(
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .clickable { config = config.copy(layoutType = type) }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = type.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText
+                                        )
+                                    }
                                 }
-                            ) {
-                                RadioButton(
-                                    selected = config.layoutType == type,
-                                    onClick = { config = config.copy(layoutType = type) }
-                                )
-                                Text(type.label, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     Text("Personalização do fundo", style = MaterialTheme.typography.labelLarge)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ext.softSurface,
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        PostBackgroundMode.entries.forEach { mode ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { config = config.copy(backgroundMode = mode) }
-                            ) {
-                                RadioButton(
-                                    selected = config.backgroundMode == mode,
-                                    onClick = { config = config.copy(backgroundMode = mode) },
-                                    modifier = Modifier.size(32.dp)
-                                )
-                                Text(
-                                    text = mode.label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            PostBackgroundMode.entries.forEach { mode ->
+                                val selected = config.backgroundMode == mode
+                                Surface(
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .clickable { config = config.copy(backgroundMode = mode) }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = mode.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -440,7 +602,7 @@ fun PostGeneratorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = ext.mutedText)
+                        Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = ext.mutedText)
                     }
                     DropdownMenu(
                         expanded = showCommentDropdown,
@@ -632,18 +794,19 @@ private fun PostCheckboxRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = onCheckedChange
-            )
-            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange
             )
         }
     }

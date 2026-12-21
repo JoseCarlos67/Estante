@@ -69,12 +69,12 @@ object CharacterMapPngRenderer {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
-        // Background
-        canvas.drawColor(0xFF141924.toInt())
+        // Background (Neutral Editorial Graphite)
+        canvas.drawColor(0xFF161618.toInt())
 
         // Subtle dot grid
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x334E5F7E
+            color = 0x44383840
             style = Paint.Style.FILL
         }
         val step = 36f * scale
@@ -123,7 +123,7 @@ object CharacterMapPngRenderer {
             style = Paint.Style.FILL
         }
         val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xF2202838.toInt()
+            color = 0xF21F1916.toInt()
             style = Paint.Style.FILL
         }
         val pillBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -131,7 +131,7 @@ object CharacterMapPngRenderer {
             strokeWidth = 1.4f * scale * 0.65f
         }
         val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFE6ECF7.toInt()
+            color = 0xFFF3EDE2.toInt()
             textSize = 11.5f * scale
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
@@ -194,7 +194,7 @@ object CharacterMapPngRenderer {
 
         // Draw character nodes
         val cardBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF202838.toInt()
+            color = 0xFF1F1916.toInt()
             style = Paint.Style.FILL
         }
         val cardBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -202,12 +202,12 @@ object CharacterMapPngRenderer {
             strokeWidth = 2f * scale * 0.7f
         }
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFF8FAFF.toInt()
+            color = 0xFFF3EDE2.toInt()
             textSize = 13.5f * scale
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         val aliasPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFA6B4CC.toInt()
+            color = 0xFFBFB5A6.toInt()
             textSize = 11f * scale
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }

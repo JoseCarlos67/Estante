@@ -29,13 +29,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DataObject
+import androidx.compose.material.icons.rounded.Diamond
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -88,8 +101,10 @@ fun SettingsScreen(
     driveBackupClient: GoogleDriveBackupClient,
     themeMode: AppThemeMode,
     colorPalette: AppColorPalette,
+    iconStyle: com.carlos.estante.data.local.AppIconStyle,
     onSelectTheme: (AppThemeMode) -> Unit,
     onSelectPalette: (AppColorPalette) -> Unit,
+    onSelectIconStyle: (com.carlos.estante.data.local.AppIconStyle) -> Unit,
     onNavigateBack: () -> Unit
 ) {
     val lastDriveBackupAt by repository.lastDriveBackupAt.collectAsStateWithLifecycle(initialValue = null)
@@ -435,49 +450,45 @@ fun SettingsScreen(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header
+            // Header (Stitch style: circular 36dp Back button + 1dp bottom divider)
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.size(38.dp)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Voltar",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = ext.cardBackground,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable { onNavigateBack() }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Voltar",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "Configurações",
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
-                        Text(
-                            text = "Aparência, backups e importação de dados",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ext.mutedText
-                        )
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = ext.cardBorder, thickness = 1.dp)
                 }
             }
 
-            // Section: Aparência
-            item {
-                Text(
-                    text = "Aparência",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
-
-            // Theme Mode selector (Claro / Escuro / Sistema) + Color Palette
+            // Aparência e Temas Card (Stitch style: 3-way segmented + 4-column swatch tiles)
             item {
                 val isCurrentlyDark = when (themeMode) {
                     AppThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -489,103 +500,225 @@ fun SettingsScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "Modo de tema",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Palette,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
                             )
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = ext.softSurface,
-                                border = BorderStroke(1.dp, ext.cardBorder),
-                                modifier = Modifier.fillMaxWidth()
+                            Text(
+                                text = "Aparência e Temas",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        // 3-column segmented control: Claro | Escuro | Sistema
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ext.softSurface,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    listOf(
-                                        AppThemeMode.LIGHT to "Claro",
-                                        AppThemeMode.DARK to "Escuro",
-                                        AppThemeMode.SYSTEM to "Sistema"
-                                    ).forEach { (mode, label) ->
-                                        val selected = themeMode == mode
-                                        Surface(
-                                            shape = RoundedCornerShape(9.dp),
-                                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(34.dp)
-                                                .clip(RoundedCornerShape(9.dp))
-                                                .clickable { onSelectTheme(mode) }
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = label,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText
-                                                )
-                                            }
+                                listOf(
+                                    AppThemeMode.LIGHT to "Claro",
+                                    AppThemeMode.DARK to "Escuro",
+                                    AppThemeMode.SYSTEM to "Sistema"
+                                ).forEach { (mode, label) ->
+                                    val selected = themeMode == mode
+                                    Surface(
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(34.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .clickable { onSelectTheme(mode) }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        // Paleta de destaque + 4-column swatch tiles
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Palette,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp)
+                                Text(
+                                    text = "Paleta de destaque",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ext.mutedText
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Paleta de cores",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = "Índigo, Esmeralda, Ametista, Âmbar",
+                                        text = "Papel & Kindle",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = ext.mutedText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AppColorPalette.entries.forEach { palette ->
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val paletteTiles = listOf(
+                                    Triple(AppColorPalette.INDIGO_INK, "Terracota", Icons.Rounded.Palette),
+                                    Triple(AppColorPalette.EMERALD_OBSIDIAN, "Esmeralda", Icons.Rounded.Eco),
+                                    Triple(AppColorPalette.AMETHYST_SLATE, "Ametista", Icons.Rounded.Diamond),
+                                    Triple(AppColorPalette.CARBON_AMBER, "E-Ink", Icons.Rounded.Contrast)
+                                )
+                                paletteTiles.forEach { (palette, shortName, icon) ->
                                     val selected = colorPalette == palette
                                     val swatch = palette.previewColors(isCurrentlyDark).primary
-                                    Box(
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else ext.softSurface.copy(alpha = 0.5f),
+                                        border = BorderStroke(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else ext.cardBorder
+                                        ),
                                         modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(swatch)
-                                            .then(
-                                                if (selected) {
-                                                    Modifier.border(2.5.dp, Color.White, CircleShape)
-                                                } else {
-                                                    Modifier.border(1.dp, ext.cardBorder, CircleShape)
-                                                }
-                                            )
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
                                             .clickable { onSelectPalette(palette) }
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(swatch),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (selected) Icons.Rounded.Check else icon,
+                                                    contentDescription = shortName,
+                                                    tint = if (palette == AppColorPalette.CARBON_AMBER && isCurrentlyDark) Color(0xFF111111) else Color.White,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = shortName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else ext.mutedText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(
+                                color = ext.cardBorder,
+                                thickness = 1.dp,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Ícone do aplicativo",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ext.mutedText
+                                )
+                                Text(
+                                    text = "Acompanha o tema",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                com.carlos.estante.data.local.AppIconStyle.entries.forEach { style ->
+                                    val selected = iconStyle == style
+                                    val iconRes = com.carlos.estante.ui.theme.AppIconManager.previewDrawableRes(
+                                        style = style,
+                                        palette = colorPalette
                                     )
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else ext.softSurface.copy(alpha = 0.5f),
+                                        border = BorderStroke(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else ext.cardBorder
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { onSelectIconStyle(style) }
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            androidx.compose.foundation.Image(
+                                                painter = androidx.compose.ui.res.painterResource(id = iconRes),
+                                                contentDescription = style.label,
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .border(
+                                                        width = 1.dp,
+                                                        color = ext.cardBorder,
+                                                        shape = RoundedCornerShape(12.dp)
+                                                    )
+                                            )
+                                            Text(
+                                                text = style.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else ext.mutedText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -602,12 +735,12 @@ fun SettingsScreen(
                 )
             }
 
-            // Google Drive Cloud Backup Card
+            // Google Drive Cloud Backup Card (Stitch layout: inner account box + 2-column 50/50 buttons)
             item {
                 EditorialCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -616,45 +749,22 @@ fun SettingsScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Cloud,
+                                    imageVector = Icons.Rounded.CloudDone,
                                     contentDescription = null,
-                                    tint = ext.tealAccent,
-                                    modifier = Modifier.size(22.dp)
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Backup no Google Drive",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    val statusSubtitle = buildString {
-                                        append(if (autoDriveBackupEnabled) "Automático" else "Manual")
-                                        if (lastDriveBackupAt != null) {
-                                            append(" · ${formatEpochMillis(lastDriveBackupAt!!)}")
-                                        }
-                                    }
-                                    Text(
-                                        text = statusSubtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ext.mutedText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (!driveAccountEmail.isNullOrBlank()) {
-                                        Text(
-                                            text = driveAccountEmail!!,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = ext.tealAccent,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = "Backup no Google Drive",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             if (isDriveBusy) {
@@ -679,6 +789,64 @@ fun SettingsScreen(
                             }
                         }
 
+                        // Inner account & status box
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ext.softSurface.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = driveAccountEmail?.takeIf { it.isNotBlank() } ?: "Conta não conectada",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val statusSubtitle = buildString {
+                                        append(if (autoDriveBackupEnabled) "Automático" else "Manual")
+                                        if (lastDriveBackupAt != null) {
+                                            append(" · Último backup: ${formatEpochMillis(lastDriveBackupAt!!)}")
+                                        }
+                                    }
+                                    Text(
+                                        text = statusSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = ext.mutedText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (!driveAccountEmail.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = "Trocar conta",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isDriveBusy) ext.mutedText else MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clickable(enabled = !isDriveBusy && csvImportProgress == null) {
+                                            scope.launch {
+                                                repository.setDriveAccountEmail(null)
+                                                startDriveAction(PendingDriveAction.UPLOAD, forceAccountPicker = true)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -686,95 +854,73 @@ fun SettingsScreen(
                         ) {
                             SettingsActionPill(
                                 label = "Salvar agora",
+                                icon = Icons.Rounded.Backup,
+                                isPrimary = true,
                                 enabled = !isDriveBusy,
+                                modifier = Modifier.weight(1f),
                                 onClick = { startDriveAction(PendingDriveAction.UPLOAD) }
                             )
                             SettingsActionPill(
                                 label = "Restaurar",
+                                icon = Icons.Rounded.Restore,
                                 enabled = !isDriveBusy,
+                                modifier = Modifier.weight(1f),
                                 onClick = { showRestoreDriveConfirm = true }
                             )
-                            if (!driveAccountEmail.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.weight(1f))
-                                Text(
-                                    text = "Trocar conta",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isDriveBusy) ext.mutedText else MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.clickable(enabled = !isDriveBusy && csvImportProgress == null) {
-                                        scope.launch {
-                                            repository.setDriveAccountEmail(null)
-                                            startDriveAction(PendingDriveAction.UPLOAD, forceAccountPicker = true)
-                                        }
-                                    }
-                                )
-                            }
                         }
                     }
                 }
             }
 
-            // Importar / Exportar CSV
+            // Importar / Exportar CSV (Stitch layout: title + description on top, 2-column 50/50 buttons below)
             item {
                 EditorialCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "Importar / Exportar CSV",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Compatível com planilhas do Skoob e Goodreads.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ext.mutedText
+                            )
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.TableChart,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Importar / Exportar CSV",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = "Skoob e Goodreads",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ext.mutedText
+                            SettingsActionPill(
+                                label = "Importar",
+                                icon = Icons.Rounded.UploadFile,
+                                enabled = csvImportProgress == null,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    importCsvLauncher.launch(
+                                        arrayOf(
+                                            "text/csv",
+                                            "text/comma-separated-values",
+                                            "application/csv",
+                                            "text/plain",
+                                            "*/*"
+                                        )
                                     )
                                 }
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                SettingsActionPill(
-                                    label = "Importar",
-                                    enabled = csvImportProgress == null,
-                                    onClick = {
-                                        importCsvLauncher.launch(
-                                            arrayOf(
-                                                "text/csv",
-                                                "text/comma-separated-values",
-                                                "application/csv",
-                                                "text/plain",
-                                                "*/*"
-                                            )
-                                        )
-                                    }
-                                )
-                                SettingsActionPill(
-                                    label = "Exportar",
-                                    enabled = csvImportProgress == null,
-                                    onClick = {
-                                        exportCsvLauncher.launch("estante-${LocalDate.now()}.csv")
-                                    }
-                                )
-                            }
+                            )
+                            SettingsActionPill(
+                                label = "Exportar",
+                                icon = Icons.Rounded.Download,
+                                enabled = csvImportProgress == null,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    exportCsvLauncher.launch("estante-${LocalDate.now()}.csv")
+                                }
+                            )
                         }
                         if (csvImportProgress != null) {
                             Row(
@@ -796,45 +942,34 @@ fun SettingsScreen(
                 }
             }
 
-            // Backup JSON
+            // Backup JSON (Stitch layout: title + description on top, 2-column 50/50 buttons below)
             item {
                 EditorialCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DataObject,
-                                contentDescription = null,
-                                tint = ext.tealAccent,
-                                modifier = Modifier.size(22.dp)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = "Backup JSON",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Backup JSON",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Cópia completa do acervo, notas e mapas",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ext.mutedText
-                                )
-                            }
+                            Text(
+                                text = "Arquivo completo do acervo, notas e mapa de personagens.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ext.mutedText
+                            )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             SettingsActionPill(
                                 label = "Importar",
+                                icon = Icons.Rounded.FileOpen,
                                 enabled = !isDriveBusy && csvImportProgress == null,
+                                modifier = Modifier.weight(1f),
                                 onClick = {
                                     importLauncher.launch(
                                         arrayOf("application/json", "application/octet-stream", "text/plain")
@@ -843,7 +978,9 @@ fun SettingsScreen(
                             )
                             SettingsActionPill(
                                 label = "Exportar",
+                                icon = Icons.Rounded.SaveAlt,
                                 enabled = !isDriveBusy && csvImportProgress == null,
+                                modifier = Modifier.weight(1f),
                                 onClick = {
                                     exportLauncher.launch("estante-backup-${LocalDate.now()}.json")
                                 }
@@ -853,7 +990,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Sobre & Atualizações
+            // Sobre & Atualizações (Stitch layout)
             item {
                 var isCheckingUpdate by remember { mutableStateOf(false) }
                 var updateStatusText by remember { mutableStateOf<String?>(null) }
@@ -861,7 +998,7 @@ fun SettingsScreen(
 
                 EditorialCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
@@ -869,22 +1006,26 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
-                                    text = "Estante v${com.carlos.estante.BuildConfig.VERSION_NAME}",
+                                    text = "Sobre o Estante",
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = updateStatusText ?: "Open source · Licença MIT",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = updateStatusText ?: "Estante v${com.carlos.estante.BuildConfig.VERSION_NAME} · Open source (MIT)",
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = ext.mutedText
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
                             if (latestReleaseUrl != null) {
                                 SettingsActionPill(
                                     label = "Baixar",
+                                    isPrimary = true,
                                     onClick = {
                                         runCatching {
                                             val intent = android.content.Intent(
@@ -898,6 +1039,7 @@ fun SettingsScreen(
                             } else {
                                 SettingsActionPill(
                                     label = if (isCheckingUpdate) "Verificando..." else "Atualizações",
+                                    isOutlinedPrimary = true,
                                     enabled = !isCheckingUpdate,
                                     onClick = {
                                         isCheckingUpdate = true
@@ -978,24 +1120,61 @@ fun SettingsScreen(
 @Composable
 private fun SettingsActionPill(
     label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    isPrimary: Boolean = false,
+    isOutlinedPrimary: Boolean = false,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val ext = EstanteThemeColors.extended
+    val containerColor = when {
+        isPrimary && enabled -> MaterialTheme.colorScheme.primary
+        isPrimary -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+        isOutlinedPrimary -> Color.Transparent
+        else -> ext.softSurface
+    }
+    val contentColor = when {
+        isPrimary -> MaterialTheme.colorScheme.onPrimary
+        isOutlinedPrimary && enabled -> MaterialTheme.colorScheme.primary
+        enabled -> MaterialTheme.colorScheme.onSurface
+        else -> ext.mutedText
+    }
+    val border = when {
+        isPrimary -> null
+        isOutlinedPrimary -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+        else -> BorderStroke(1.dp, ext.cardBorder)
+    }
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = ext.softSurface,
-        border = BorderStroke(1.dp, ext.cardBorder),
-        modifier = Modifier
+        color = containerColor,
+        border = border,
+        modifier = modifier
+            .height(38.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClick = onClick)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else ext.mutedText,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = contentColor,
+                maxLines = 1
+            )
+        }
     }
 }

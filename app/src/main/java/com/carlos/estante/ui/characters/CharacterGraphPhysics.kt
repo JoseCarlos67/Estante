@@ -16,18 +16,24 @@ import kotlin.math.sin
  * Balances compact readability with guaranteed non-overlapping personal space around each node.
  */
 object CharacterGraphPhysics {
-    /** Minimum center-to-center horizontal spacing (dp). Card max width is ~138dp -> ~20dp gap. */
-    const val MIN_SEP_X = 158f
+    /** Minimum center-to-center horizontal spacing (dp). Card max width is ~168dp -> ~32dp gap. */
+    const val MIN_SEP_X = 200f
 
-    /** Minimum center-to-center vertical spacing (dp). Card height is ~50dp -> ~30dp gap. */
-    const val MIN_SEP_Y = 80f
+    /** Minimum center-to-center vertical spacing (dp). Card height is ~56dp -> ~30dp gap. */
+    const val MIN_SEP_Y = 86f
 
-    /** Ideal resting length (dp) for a connected relation edge. */
-    const val IDEAL_EDGE_LENGTH = 158f
+    /** Vertical spacing (dp) between connected hierarchy rows so relation pills sit in open space. */
+    private const val LAYER_STEP_Y = 176f
+
+    /** Vertical spacing (dp) between standalone grid rows. */
+    private const val GRID_STEP_Y = 96f
 
     /**
-     * Computes a compact force-directed layout with balanced pairwise repulsion, spring attraction
-     * along edges (grouping related characters), gentle centering gravity, and hard overlap separation.
+     * Computes a clean, compact, portrait-friendly hierarchical layout:
+     * 1. Connected components are layered top-to-bottom via BFS starting from the most central
+     *    protagonist/hub, keeping related characters close with short, readable arrows.
+     * 2. Standalone (unconnected) characters are arranged in a neat, aligned 2-column grid
+     *    grouped by role/group right below the connected tree — never blasted into outer orbit.
      */
     fun computeForceDirectedLayout(
         characters: List<BookCharacterEntity>,
@@ -36,131 +42,155 @@ object CharacterGraphPhysics {
         if (characters.isEmpty()) return emptyMap()
         if (characters.size == 1) return mapOf(characters[0].id to (0f to 0f))
 
+        fun rolePriority(ch: BookCharacterEntity): Int = when (ch.role) {
+            CharacterRole.PROTAGONIST -> 0
+            CharacterRole.FAMILY -> 1
+            CharacterRole.ROMANCE -> 2
+            CharacterRole.MENTOR -> 3
+            CharacterRole.ALLY -> 4
+            CharacterRole.RIVAL -> 5
+            CharacterRole.ANTAGONIST -> 6
+            CharacterRole.HISTORICAL -> 7
+            CharacterRole.FACTION -> 8
+            CharacterRole.SUPPORTING -> 9
+        }
+
         val ordered = characters.sortedWith(
-            compareBy<BookCharacterEntity> {
-                when (it.role) {
-                    CharacterRole.PROTAGONIST -> 0
-                    CharacterRole.FAMILY -> 1
-                    CharacterRole.ROMANCE -> 2
-                    CharacterRole.MENTOR -> 3
-                    CharacterRole.ALLY -> 4
-                    CharacterRole.RIVAL -> 5
-                    CharacterRole.ANTAGONIST -> 6
-                    CharacterRole.HISTORICAL -> 7
-                    CharacterRole.FACTION -> 8
-                    CharacterRole.SUPPORTING -> 9
-                }
-            }.thenBy { it.name.lowercase() }
+            compareBy<BookCharacterEntity> { rolePriority(it) }
+                .thenBy { it.customGroup?.lowercase().orEmpty() }
+                .thenBy { it.name.lowercase() }
         )
 
         val n = ordered.size
         val indexById = ordered.withIndex().associate { (idx, ch) -> ch.id to idx }
+        val adj = Array(n) { mutableListOf<Int>() }
+        for (rel in relations) {
+            val u = indexById[rel.fromCharacterId] ?: continue
+            val v = indexById[rel.toCharacterId] ?: continue
+            if (u != v) {
+                if (v !in adj[u]) adj[u].add(v)
+                if (u !in adj[v]) adj[v].add(u)
+            }
+        }
+
+        val visited = BooleanArray(n)
+        val connectedComponents = mutableListOf<List<Int>>()
+        val isolatedNodes = mutableListOf<Int>()
+
+        for (i in 0 until n) {
+            if (visited[i]) continue
+            if (adj[i].isEmpty()) {
+                visited[i] = true
+                isolatedNodes.add(i)
+                continue
+            }
+            val comp = mutableListOf<Int>()
+            val queue = ArrayDeque<Int>()
+            visited[i] = true
+            queue.addLast(i)
+            while (queue.isNotEmpty()) {
+                val curr = queue.removeFirst()
+                comp.add(curr)
+                for (nxt in adj[curr]) {
+                    if (!visited[nxt]) {
+                        visited[nxt] = true
+                        queue.addLast(nxt)
+                    }
+                }
+            }
+            connectedComponents.add(comp)
+        }
+
+        // Largest connected component first
+        connectedComponents.sortByDescending { it.size }
+
         val px = FloatArray(n)
         val py = FloatArray(n)
+        var cursorY = 0f
 
-        // Compact deterministic initial placement
-        for (i in 0 until n) {
-            if (i == 0 && n >= 4 && ordered[0].role == CharacterRole.PROTAGONIST) {
-                px[i] = 0f
-                py[i] = 0f
-            } else {
-                val ring = (i / 6) + 1
-                val angle = (2.0 * PI * i / max(1, min(n, 7))) - PI / 2.0 + ring * 0.45
-                val radius = ring * 165f
-                px[i] = (radius * cos(angle)).toFloat()
-                py[i] = (radius * sin(angle)).toFloat()
-            }
-        }
+        // 1. Place each connected component as a clean top-to-bottom BFS tree (max 3 per row)
+        for (comp in connectedComponents) {
+            // Pick root: protagonist first, then highest degree, then role priority
+            val root = comp.minWith(
+                compareBy<Int> { if (ordered[it].role == CharacterRole.PROTAGONIST) 0 else 1 }
+                    .thenByDescending { adj[it].size }
+                    .thenBy { rolePriority(ordered[it]) }
+            )
 
-        val edges = relations.mapNotNull { rel ->
-            val u = indexById[rel.fromCharacterId] ?: return@mapNotNull null
-            val v = indexById[rel.toCharacterId] ?: return@mapNotNull null
-            if (u == v) null else u to v
-        }
-
-        val fx = FloatArray(n)
-        val fy = FloatArray(n)
-        val iterations = 140
-        // Balanced repulsion: keeps nodes clearly separated without blowing clusters apart
-        val kRepel = 68f * 68f
-
-        for (iter in 0 until iterations) {
-            fx.fill(0f)
-            fy.fill(0f)
-
-            // 1. Pairwise Coulomb repulsion + rectangular personal-space push
-            for (i in 0 until n) {
-                for (j in i + 1 until n) {
-                    var dx = px[j] - px[i]
-                    var dy = py[j] - py[i]
-                    if (abs(dx) < 0.01f && abs(dy) < 0.01f) {
-                        dx = ((i - j) % 3 + 1) * 1.5f
-                        dy = ((j % 2) * 2 - 1) * 1.5f
+            val layerOf = mutableMapOf<Int, Int>()
+            val parentOf = mutableMapOf<Int, Int>()
+            val layers = mutableListOf<MutableList<Int>>()
+            val q = ArrayDeque<Int>()
+            layerOf[root] = 0
+            q.addLast(root)
+            while (q.isNotEmpty()) {
+                val curr = q.removeFirst()
+                val lvl = layerOf[curr]!!
+                while (layers.size <= lvl) layers.add(mutableListOf())
+                layers[lvl].add(curr)
+                // Sort neighbors by degree desc & role priority for visual symmetry
+                val neighbors = adj[curr].sortedWith(
+                    compareByDescending<Int> { adj[it].size }.thenBy { rolePriority(ordered[it]) }
+                )
+                for (nxt in neighbors) {
+                    if (nxt !in layerOf) {
+                        layerOf[nxt] = lvl + 1
+                        parentOf[nxt] = curr
+                        q.addLast(nxt)
                     }
-                    val dist = hypot(dx, dy).coerceAtLeast(1f)
-                    val ux = dx / dist
-                    val uy = dy / dist
+                }
+            }
 
-                    val repelMag = (kRepel / dist).coerceAtMost(280f)
-                    var rfx = ux * repelMag
-                    var rfy = uy * repelMag
+            // Lay out each BFS layer cleanly: allow up to 5 on one row with gentle arc stagger so edges never cross intermediate rows
+            val maxPerRow = 5
+            for ((lvlIdx, nodesInLayer) in layers.withIndex()) {
+                // Order nodes by their parent's X position to minimize edge crossings
+                val sortedLayer = if (lvlIdx == 0) {
+                    nodesInLayer
+                } else {
+                    nodesInLayer.sortedBy { node -> parentOf[node]?.let { px[it] } ?: 0f }
+                }
 
-                    val overlapX = MIN_SEP_X - abs(dx)
-                    val overlapY = MIN_SEP_Y - abs(dy)
-                    if (overlapX > 0f && overlapY > 0f) {
-                        val pushScale = 1.8f
-                        if (overlapX < overlapY) {
-                            rfx += (if (dx >= 0f) 1f else -1f) * overlapX * pushScale
+                val rows = sortedLayer.chunked(maxPerRow)
+                for (row in rows) {
+                    val rowW = (row.size - 1) * MIN_SEP_X
+                    val startX = -rowW / 2f
+                    val midIdx = (row.size - 1) / 2f
+                    row.forEachIndexed { colIdx, nodeIdx ->
+                        px[nodeIdx] = startX + colIdx * MIN_SEP_X
+                        // Slight downward fan stagger on wide rows so adjacent pills never touch
+                        val staggerY = if (row.size >= 4) {
+                            kotlin.math.abs(colIdx - midIdx) * 22f
                         } else {
-                            rfy += (if (dy >= 0f) 1f else -1f) * overlapY * pushScale
+                            0f
                         }
+                        py[nodeIdx] = cursorY + staggerY
                     }
-
-                    fx[i] -= rfx
-                    fy[i] -= rfy
-                    fx[j] += rfx
-                    fy[j] += rfy
+                    cursorY += LAYER_STEP_Y + if (row.size >= 4) 32f else 0f
                 }
             }
+            cursorY += 24f // small visual breathing room between separate components
+        }
 
-            // 2. Spring attraction along edges toward IDEAL_EDGE_LENGTH
-            for ((u, v) in edges) {
-                val dx = px[v] - px[u]
-                val dy = py[v] - py[u]
-                val dist = hypot(dx, dy).coerceAtLeast(1f)
-                val displacement = dist - IDEAL_EDGE_LENGTH
-                val springForce = displacement * 0.65f
-                val sfx = (dx / dist) * springForce
-                val sfy = (dy / dist) * springForce
-                fx[u] += sfx
-                fy[u] += sfy
-                fx[v] -= sfx
-                fy[v] -= sfy
+        // 2. Place standalone (unconnected) characters in a clean, aligned 2-column grid right below
+        if (isolatedNodes.isNotEmpty()) {
+            if (connectedComponents.isNotEmpty()) {
+                cursorY += 12f
             }
-
-            // 3. Portrait-friendly centering gravity so the graph fits naturally on vertical phone screens
-            for (i in 0 until n) {
-                fx[i] -= px[i] * 0.24f
-                fy[i] -= py[i] * 0.11f
-            }
-
-            // 4. Integrate with cooling schedule
-            val progress = iter.toFloat() / iterations.toFloat()
-            val maxStep = (1f - progress * 0.85f) * 32f
-            for (i in 0 until n) {
-                val mag = hypot(fx[i], fy[i])
-                if (mag > 0.001f) {
-                    val step = min(mag * 0.14f, maxStep)
-                    px[i] += (fx[i] / mag) * step
-                    py[i] += (fy[i] / mag) * step
+            val cols = if (isolatedNodes.size <= 4) 2 else if (isolatedNodes.size <= 9) 2 else 3
+            val rows = isolatedNodes.chunked(cols)
+            for (row in rows) {
+                val rowW = (row.size - 1) * MIN_SEP_X
+                val startX = -rowW / 2f
+                row.forEachIndexed { colIdx, nodeIdx ->
+                    px[nodeIdx] = startX + colIdx * MIN_SEP_X
+                    py[nodeIdx] = cursorY
                 }
+                cursorY += GRID_STEP_Y
             }
         }
 
-        // 5. Final hard collision separation passes so no two cards ever overlap
-        resolveCollisionsInPlace(px, py, pinnedIndex = -1, passes = 24)
-
-        // 6. Re-center graph bounding box around (0, 0)
+        // 3. Re-center graph bounding box around (0, 0)
         val minX = px.min()
         val maxX = px.max()
         val minY = py.min()

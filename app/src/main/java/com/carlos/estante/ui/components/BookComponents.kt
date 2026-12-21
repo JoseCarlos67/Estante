@@ -32,7 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -82,6 +84,64 @@ fun BookFormat.icon(): ImageVector = when (this) {
     BookFormat.KINDLE -> Icons.Rounded.TabletMac
     BookFormat.MOBILE -> Icons.Rounded.PhoneAndroid
     BookFormat.AUDIOBOOK -> Icons.Rounded.Headphones
+}
+
+/**
+ * Material Symbols `barcode_scanner` vector icon (4 corner brackets + vertical barcode lines),
+ * matching the Stitch design system.
+ */
+val BarcodeScannerIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "BarcodeScannerIcon",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            // Top-left bracket
+            moveTo(2f, 8f); lineTo(2f, 4f); lineTo(6f, 4f); lineTo(6f, 5.8f); lineTo(3.8f, 5.8f); lineTo(3.8f, 8f); close()
+            // Top-right bracket
+            moveTo(18f, 4f); lineTo(22f, 4f); lineTo(22f, 8f); lineTo(20.2f, 8f); lineTo(20.2f, 5.8f); lineTo(18f, 5.8f); close()
+            // Bottom-left bracket
+            moveTo(2f, 16f); lineTo(3.8f, 16f); lineTo(3.8f, 18.2f); lineTo(6f, 18.2f); lineTo(6f, 20f); lineTo(2f, 20f); close()
+            // Bottom-right bracket
+            moveTo(20.2f, 16f); lineTo(22f, 16f); lineTo(22f, 20f); lineTo(18f, 20f); lineTo(18f, 18.2f); lineTo(20.2f, 18.2f); close()
+            // Vertical barcode bars
+            moveTo(5.5f, 7f); lineTo(7.2f, 7f); lineTo(7.2f, 17f); lineTo(5.5f, 17f); close()
+            moveTo(8.5f, 7f); lineTo(9.8f, 7f); lineTo(9.8f, 17f); lineTo(8.5f, 17f); close()
+            moveTo(11f, 7f); lineTo(13.2f, 7f); lineTo(13.2f, 17f); lineTo(11f, 17f); close()
+            moveTo(14.4f, 7f); lineTo(15.7f, 7f); lineTo(15.7f, 17f); lineTo(14.4f, 17f); close()
+            moveTo(16.9f, 7f); lineTo(18.5f, 7f); lineTo(18.5f, 17f); lineTo(16.9f, 17f); close()
+        }
+    }.build()
+}
+
+/**
+ * Material Symbols `shelves` / bookcase vector icon shared by the bottom bar and 3D shelf toggle.
+ */
+val BookshelfIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "BookshelfIcon",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(3f, 3f); lineTo(5f, 3f); lineTo(5f, 21f); lineTo(3f, 21f); close()
+            moveTo(19f, 3f); lineTo(21f, 3f); lineTo(21f, 21f); lineTo(19f, 21f); close()
+            moveTo(3f, 3f); lineTo(21f, 3f); lineTo(21f, 5f); lineTo(3f, 5f); close()
+            moveTo(3f, 11.5f); lineTo(21f, 11.5f); lineTo(21f, 13.5f); lineTo(3f, 13.5f); close()
+            moveTo(3f, 19f); lineTo(21f, 19f); lineTo(21f, 21f); lineTo(3f, 21f); close()
+            moveTo(6.5f, 6.2f); lineTo(9.2f, 6.2f); lineTo(9.2f, 11.5f); lineTo(6.5f, 11.5f); close()
+            moveTo(10.2f, 7.2f); lineTo(12.8f, 7.2f); lineTo(12.8f, 11.5f); lineTo(10.2f, 11.5f); close()
+            moveTo(13.8f, 6.5f); lineTo(16.6f, 6.5f); lineTo(16.6f, 11.5f); lineTo(13.8f, 11.5f); close()
+            moveTo(6.5f, 14.5f); lineTo(9.5f, 14.5f); lineTo(9.5f, 19f); lineTo(6.5f, 19f); close()
+            moveTo(10.5f, 15.2f); lineTo(13.2f, 15.2f); lineTo(13.2f, 19f); lineTo(10.5f, 19f); close()
+            moveTo(14.5f, 14.4f); lineTo(17.2f, 14.9f); lineTo(16.3f, 19f); lineTo(13.6f, 18.5f); close()
+        }
+    }.build()
 }
 
 /**

@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,8 +17,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -26,18 +29,15 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +48,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlos.estante.data.local.entity.BookEntity
@@ -66,7 +69,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ManualBookScreen(
     repository: BookRepository,
@@ -169,25 +172,51 @@ fun ManualBookScreen(
         }
     }
 
+    val fieldShape = RoundedCornerShape(12.dp)
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = ext.cardBackground,
+        unfocusedContainerColor = ext.cardBackground,
+        disabledContainerColor = ext.cardBackground,
+        errorContainerColor = ext.cardBackground,
+        unfocusedBorderColor = ext.cardBorder,
+        focusedBorderColor = MaterialTheme.colorScheme.primary
+    )
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                ),
-                title = {
-                    Text(
-                        text = if (bookId == null) "Cadastro Manual" else "Editar Edição",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar")
+            Column(modifier = Modifier.statusBarsPadding()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = onNavigateBack,
+                        shape = CircleShape,
+                        color = ext.cardBackground,
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Voltar",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
+                    Text(
+                        text = if (bookId == null) "Cadastro manual" else "Editar edição",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
-            )
+                HorizontalDivider(thickness = 1.dp, color = ext.cardBorder)
+            }
         }
     ) { innerPadding ->
         Column(
@@ -195,8 +224,8 @@ fun ManualBookScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Cover preview + gallery picker
             EditorialCard(modifier = Modifier.fillMaxWidth()) {
@@ -210,222 +239,342 @@ fun ManualBookScreen(
                         coverUrl = coverUrl.takeIf { it.isNotBlank() },
                         title = title.ifBlank { "Capa" },
                         format = format,
-                        width = 66.dp,
-                        height = 98.dp
+                        width = 80.dp,
+                        height = 120.dp
                     )
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(modifier = Modifier.width(16.dp))
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = "Capa da edição",
-                            style = MaterialTheme.typography.titleSmall
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "Use uma foto da galeria ou cole uma URL abaixo.",
                             style = MaterialTheme.typography.bodySmall,
                             color = ext.mutedText
                         )
-                        OutlinedButton(
+                        Surface(
                             onClick = {
                                 photoPickerLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
                             shape = RoundedCornerShape(10.dp),
+                            color = ext.softSurface,
                             border = BorderStroke(1.dp, ext.cardBorder)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PhotoLibrary,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Escolher da galeria", style = MaterialTheme.typography.labelMedium)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PhotoLibrary,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = "Escolher da galeria",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            OutlinedTextField(
-                value = title,
-                onValueChange = {
-                    title = it
-                    titleError = false
-                },
-                label = { Text("Título *") },
-                isError = titleError,
-                supportingText = if (titleError) {
-                    { Text("Informe o título do livro") }
-                } else null,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = authors,
-                onValueChange = { authors = it },
-                label = { Text("Autor(es)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = isbn,
-                onValueChange = { isbn = it },
-                label = { Text("ISBN (10 ou 13 dígitos)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            StitchLabeledField(label = "Título *") {
                 OutlinedTextField(
-                    value = publisher,
-                    onValueChange = { publisher = it },
-                    label = { Text("Editora") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1.4f)
-                )
-                OutlinedTextField(
-                    value = publishedYear,
-                    onValueChange = { publishedYear = it.filter { c -> c.isDigit() }.take(4) },
-                    label = { Text("Ano") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.weight(0.8f)
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = seriesName,
-                    onValueChange = { seriesName = it },
-                    label = { Text("Série / Saga (opcional)") },
-                    placeholder = { Text("Ex.: Duna, Harry Potter") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1.5f)
-                )
-                OutlinedTextField(
-                    value = seriesOrder,
-                    onValueChange = { raw ->
-                        val norm = raw.replace(',', '.')
-                        val filtered = buildString {
-                            var dot = false
-                            for (c in norm) {
-                                if (c.isDigit()) append(c)
-                                else if (c == '.' && !dot) {
-                                    append(c)
-                                    dot = true
-                                }
-                            }
-                        }.take(5)
-                        seriesOrder = filtered
+                    value = title,
+                    onValueChange = {
+                        title = it
+                        titleError = false
                     },
-                    label = { Text("Vol. #") },
-                    placeholder = { Text("1") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    placeholder = { Text("Ex.: Duna") },
+                    isError = titleError,
+                    supportingText = if (titleError) {
+                        { Text("Informe o título do livro") }
+                    } else null,
                     singleLine = true,
-                    modifier = Modifier.weight(0.7f)
-                )
-            }
-
-            Text("Formato", style = MaterialTheme.typography.labelLarge)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                BookFormat.entries.forEach { item ->
-                    FilterChip(
-                        selected = format == item,
-                        onClick = { format = item },
-                        leadingIcon = {
-                            Icon(item.icon(), contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = { Text(item.label) }
-                    )
-                }
-            }
-
-            if (format == BookFormat.AUDIOBOOK) {
-                OutlinedTextField(
-                    value = narrator,
-                    onValueChange = { narrator = it },
-                    label = { Text("Narrador(a)") },
-                    singleLine = true,
+                    shape = fieldShape,
+                    colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+            }
+
+            StitchLabeledField(label = "Autor(es)") {
+                OutlinedTextField(
+                    value = authors,
+                    onValueChange = { authors = it },
+                    placeholder = { Text("Ex.: Frank Herbert") },
+                    singleLine = true,
+                    shape = fieldShape,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            StitchLabeledField(label = "ISBN (10 ou 13 dígitos)") {
+                OutlinedTextField(
+                    value = isbn,
+                    onValueChange = { isbn = it },
+                    placeholder = { Text("978-8576573135") },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    singleLine = true,
+                    shape = fieldShape,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StitchLabeledField(
+                    label = "Editora",
+                    modifier = Modifier.weight(2f)
                 ) {
                     OutlinedTextField(
-                        value = durationHours,
-                        onValueChange = { durationHours = it.filter { c -> c.isDigit() } },
-                        label = { Text("Duração (horas)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        value = publisher,
+                        onValueChange = { publisher = it },
+                        placeholder = { Text("Ex.: Aleph") },
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = durationMinutes,
-                        onValueChange = { durationMinutes = it.filter { c -> c.isDigit() } },
-                        label = { Text("Minutos") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        shape = fieldShape,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-            } else {
-                OutlinedTextField(
-                    value = totalPages,
-                    onValueChange = { totalPages = it.filter { c -> c.isDigit() } },
-                    label = { Text("Número de páginas") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                StitchLabeledField(
+                    label = "Ano",
+                    modifier = Modifier.weight(1f)
+                ) {
+                    OutlinedTextField(
+                        value = publishedYear,
+                        onValueChange = { publishedYear = it.filter { c -> c.isDigit() }.take(4) },
+                        placeholder = { Text("2021") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        shape = fieldShape,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
-            OutlinedTextField(
-                value = coverUrl,
-                onValueChange = { coverUrl = it },
-                label = { Text("URL ou arquivo da capa (opcional)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StitchLabeledField(
+                    label = "Série / Saga",
+                    modifier = Modifier.weight(2f)
+                ) {
+                    OutlinedTextField(
+                        value = seriesName,
+                        onValueChange = { seriesName = it },
+                        placeholder = { Text("Ex.: Crônicas de Duna") },
+                        singleLine = true,
+                        shape = fieldShape,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                StitchLabeledField(
+                    label = "Vol. #",
+                    modifier = Modifier.weight(1f)
+                ) {
+                    OutlinedTextField(
+                        value = seriesOrder,
+                        onValueChange = { raw ->
+                            val norm = raw.replace(',', '.')
+                            val filtered = buildString {
+                                var dot = false
+                                for (c in norm) {
+                                    if (c.isDigit()) append(c)
+                                    else if (c == '.' && !dot) {
+                                        append(c)
+                                        dot = true
+                                    }
+                                }
+                            }.take(5)
+                            seriesOrder = filtered
+                        },
+                        placeholder = { Text("1") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = fieldShape,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
 
-            if (bookId == null) {
-                Text("Status inicial", style = MaterialTheme.typography.labelLarge)
+            StitchLabeledField(label = "Formato") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ReadingStatus.entries.forEach { item ->
-                        FilterChip(
-                            selected = status == item,
-                            onClick = { status = item },
-                            label = { Text(item.label) }
-                        )
+                    BookFormat.entries.forEach { item ->
+                        val selected = format == item
+                        Surface(
+                            onClick = { format = item },
+                            shape = CircleShape,
+                            color = if (selected) MaterialTheme.colorScheme.primary else ext.cardBackground,
+                            border = if (selected) null else BorderStroke(1.dp, ext.cardBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = item.icon(),
+                                    contentDescription = null,
+                                    tint = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = item.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            OutlinedTextField(
-                value = description,
-                onValueChange = { description = it },
-                label = { Text("Sinopse (opcional)") },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (format == BookFormat.AUDIOBOOK) {
+                StitchLabeledField(label = "Narrador(a)") {
+                    OutlinedTextField(
+                        value = narrator,
+                        onValueChange = { narrator = it },
+                        singleLine = true,
+                        shape = fieldShape,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StitchLabeledField(
+                        label = "Duração (horas)",
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = durationHours,
+                            onValueChange = { durationHours = it.filter { c -> c.isDigit() } },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    StitchLabeledField(
+                        label = "Minutos",
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = durationMinutes,
+                            onValueChange = { durationMinutes = it.filter { c -> c.isDigit() } },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            } else {
+                StitchLabeledField(label = "Páginas") {
+                    OutlinedTextField(
+                        value = totalPages,
+                        onValueChange = { totalPages = it.filter { c -> c.isDigit() } },
+                        placeholder = { Text("Ex.: 680") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        shape = fieldShape,
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            StitchLabeledField(label = "URL ou arquivo da capa (opcional)") {
+                OutlinedTextField(
+                    value = coverUrl,
+                    onValueChange = { coverUrl = it },
+                    placeholder = { Text("https://...") },
+                    singleLine = true,
+                    shape = fieldShape,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (bookId == null) {
+                val primaryStatuses = listOf(
+                    ReadingStatus.WANT_TO_READ,
+                    ReadingStatus.READING,
+                    ReadingStatus.READ
+                )
+                StitchLabeledField(label = "Status") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        primaryStatuses.forEach { item ->
+                            val selected = status == item
+                            Surface(
+                                onClick = { status = item },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else ext.cardBackground,
+                                border = if (selected) null else BorderStroke(1.dp, ext.cardBorder),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = item.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            StitchLabeledField(label = "Sinopse") {
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    placeholder = { Text("Resumo ou anotações sobre a edição (opcional)") },
+                    minLines = 3,
+                    shape = fieldShape,
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
 
             Button(
                 enabled = !isSaving && (bookId == null || existingBook != null),
@@ -518,9 +667,14 @@ fun ManualBookScreen(
                     }
                 },
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
             ) {
-                Text(if (bookId == null) "Salvar na estante" else "Salvar alterações")
+                Text(
+                    text = if (bookId == null) "Salvar na estante" else "Salvar alterações",
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -551,5 +705,24 @@ fun ManualBookScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun StitchLabeledField(
+    label: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        content()
     }
 }

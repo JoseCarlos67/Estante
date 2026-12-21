@@ -14,28 +14,32 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.NoteAdd
-import androidx.compose.material.icons.rounded.AccountTree
-import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Handshake
+import androidx.compose.material.icons.rounded.HowToReg
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
@@ -43,12 +47,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -60,7 +64,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -197,86 +201,98 @@ fun BookDetailScreen(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Top bar
+            // Top bar (Stitch style: circular 36dp Back button + 1dp bottom divider)
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(
-                            onClick = onNavigateBack,
-                            modifier = Modifier.size(36.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Voltar",
-                                tint = MaterialTheme.colorScheme.onBackground
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Detalhes da edição",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    repository.toggleFavorite(bookId)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = ext.cardBackground,
+                                border = BorderStroke(1.dp, ext.cardBorder),
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { onNavigateBack() }
+                            ) {
+                                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "Voltar",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(19.dp)
+                                    )
                                 }
-                            },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (currentBook.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = if (currentBook.isFavorite) "Remover dos favoritos" else "Favoritar",
-                                tint = if (currentBook.isFavorite) Color(0xFFEF4444) else MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(21.dp)
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Detalhes da edição",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(
-                            onClick = { onGeneratePost(bookId) },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Share,
-                                contentDescription = "Gerar post para redes sociais",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = { onEditBook(bookId) },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Editar edição",
-                                tint = ext.mutedText,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = { showDeleteConfirm = true },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = "Excluir livro",
-                                tint = ext.mutedText,
-                                modifier = Modifier.size(21.dp)
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    scope.launch {
+                                        repository.toggleFavorite(bookId)
+                                    }
+                                },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (currentBook.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = if (currentBook.isFavorite) "Remover dos favoritos" else "Favoritar",
+                                    tint = if (currentBook.isFavorite) Color(0xFFEF4444) else MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onGeneratePost(bookId) },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Share,
+                                    contentDescription = "Gerar post para redes sociais",
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { onEditBook(bookId) },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = "Editar edição",
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { showDeleteConfirm = true },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = "Excluir livro",
+                                    tint = ext.mutedText,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = ext.cardBorder, thickness = 1.dp)
                 }
             }
 
@@ -308,55 +324,63 @@ fun BookDetailScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // 3-way segmented control: Quero ler | Lendo | Lido
+                        // 3-way segmented control: Quero ler | Lendo | Lido (Stitch unified tray)
                         val mainStatuses = listOf(
                             ReadingStatus.WANT_TO_READ,
                             ReadingStatus.READING,
                             ReadingStatus.READ
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ext.softSurface,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            mainStatuses.forEach { status ->
-                                val selected = currentBook.status == status
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else ext.softSurface,
-                                    border = if (selected) null else BorderStroke(1.dp, ext.cardBorder),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .tactileClickable(pressedScale = 0.95f) {
-                                            if (selected || isUpdatingStatus) return@tactileClickable
-                                            isUpdatingStatus = true
-                                            scope.launch {
-                                                try {
-                                                    repository.updateBookStatus(currentBook.id, status)
-                                                } finally {
-                                                    isUpdatingStatus = false
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                mainStatuses.forEach { status ->
+                                    val selected = currentBook.status == status
+                                    Surface(
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(36.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .tactileClickable(pressedScale = 0.95f) {
+                                                if (selected || isUpdatingStatus) return@tactileClickable
+                                                isUpdatingStatus = true
+                                                scope.launch {
+                                                    try {
+                                                        repository.updateBookStatus(currentBook.id, status)
+                                                    } finally {
+                                                        isUpdatingStatus = false
+                                                    }
+                                                    val msg = when (status) {
+                                                        ReadingStatus.READING -> "Início da leitura registrado!"
+                                                        ReadingStatus.READ -> "Conclusão da leitura registrada hoje!"
+                                                        else -> "Status atualizado para ${status.label}"
+                                                    }
+                                                    snackbarHostState.showSnackbar(msg)
                                                 }
-                                                val msg = when (status) {
-                                                    ReadingStatus.READING -> "Início da leitura registrado!"
-                                                    ReadingStatus.READ -> "Conclusão da leitura registrada hoje!"
-                                                    else -> "Status atualizado para ${status.label}"
-                                                }
-                                                snackbarHostState.showSnackbar(msg)
                                             }
-                                        }
-                                ) {
-                                    androidx.compose.foundation.layout.Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            text = status.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1
-                                        )
+                                        androidx.compose.foundation.layout.Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = status.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -407,10 +431,9 @@ fun BookDetailScreen(
                             }
 
                             val isAbandoned = currentBook.status == ReadingStatus.ABANDONED
-                            Text(
-                                text = if (isAbandoned) "Marcado como abandonado" else "Marcar como abandonado",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isAbandoned) MaterialTheme.colorScheme.error else ext.mutedText,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier
                                     .clickable {
                                         if (!isAbandoned) {
@@ -421,59 +444,86 @@ fun BookDetailScreen(
                                         }
                                     }
                                     .padding(vertical = 2.dp)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        HorizontalDivider(color = ext.cardBorder, thickness = 1.dp)
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Exact dates row (clickable for manual date adjustment)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { datePickerTarget = DateTarget.START }
                             ) {
-                                Text(
-                                    text = "Data de início",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ext.mutedText
+                                Icon(
+                                    imageVector = Icons.Rounded.Block,
+                                    contentDescription = null,
+                                    tint = if (isAbandoned) MaterialTheme.colorScheme.error else ext.mutedText,
+                                    modifier = Modifier.size(15.dp)
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = currentBook.startedAt?.let { formatEpochDay(it) } ?: "Não iniciada",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    text = if (isAbandoned) "Abandonado" else "Abandonar",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isAbandoned) MaterialTheme.colorScheme.error else ext.mutedText,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
+                        }
 
-                            Column(
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // 2 clickable date cards side by side (Stitch style)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ext.softSurface.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, ext.cardBorder),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { datePickerTarget = DateTarget.START }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = "Início",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ext.mutedText
+                                    )
+                                    Text(
+                                        text = currentBook.startedAt?.let { formatEpochDay(it) } ?: "Definir data",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (currentBook.startedAt != null) MaterialTheme.colorScheme.onSurface else ext.mutedText
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ext.softSurface.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, ext.cardBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable { datePickerTarget = DateTarget.FINISH }
                             ) {
-                                Text(
-                                    text = "Data de conclusão",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ext.mutedText
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                val finishText = when {
-                                    currentBook.finishedAt != null -> formatEpochDay(currentBook.finishedAt)
-                                    currentBook.status == ReadingStatus.READING -> "Em andamento"
-                                    else -> "—"
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = "Conclusão",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ext.mutedText
+                                    )
+                                    val finishText = when {
+                                        currentBook.finishedAt != null -> formatEpochDay(currentBook.finishedAt)
+                                        currentBook.status == ReadingStatus.READING -> "Definir data"
+                                        else -> "Definir data"
+                                    }
+                                    Text(
+                                        text = finishText,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (currentBook.finishedAt != null) MaterialTheme.colorScheme.onSurface else ext.mutedText
+                                    )
                                 }
-                                Text(
-                                    text = finishText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
                             }
                         }
                     }
@@ -572,24 +622,38 @@ fun BookDetailScreen(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(38.dp)
+                                    .height(40.dp)
                             ) {
-                                Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text("Progresso", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                Text(
+                                    text = "+ Progresso",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
                             }
-                            OutlinedButton(
-                                onClick = { showAddNoteDialog = true },
+                            Surface(
                                 shape = RoundedCornerShape(10.dp),
+                                color = ext.softSurface,
                                 border = BorderStroke(1.dp, ext.cardBorder),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(38.dp)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showAddNoteDialog = true }
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text("Nova nota", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "+ Nova nota",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -662,9 +726,9 @@ fun BookDetailScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                modifier = Modifier.size(38.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxSize(),
@@ -672,10 +736,10 @@ fun BookDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.AccountTree,
+                                        imageVector = Icons.Rounded.Hub,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }
@@ -707,13 +771,18 @@ fun BookDetailScreen(
                 }
             }
 
-            // Organização ("Tenho na estante", Tags personalizadas & Empréstimos) — Stitch layout
+            // Organização ("Tenho na estante", Tags personalizadas, Série & Empréstimos) — Stitch layout
             item {
                 EditorialCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Text(
+                            text = "Organização",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -721,8 +790,8 @@ fun BookDetailScreen(
                         ) {
                             Text(
                                 text = "Tenho na estante",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Switch(
                                 checked = currentBook.isOwned,
@@ -740,7 +809,7 @@ fun BookDetailScreen(
                             currentBook.tagList.forEach { tag ->
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
                                     modifier = Modifier.clickable {
                                         val remaining = currentBook.tagList.filterNot { it.equals(tag, ignoreCase = true) }
                                         scope.launch { repository.updateBookTags(currentBook.id, remaining) }
@@ -754,12 +823,12 @@ fun BookDetailScreen(
                                         Text(
                                             text = tag,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = "Remover tag $tag",
-                                            tint = ext.mutedText,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
                                             modifier = Modifier.size(13.dp)
                                         )
                                     }
@@ -788,17 +857,18 @@ fun BookDetailScreen(
                                 .sortedWith(compareBy<BookEntity> { it.seriesOrder ?: Float.MAX_VALUE }.thenBy { it.title })
                         }
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = ext.softSurface,
+                            shape = RoundedCornerShape(12.dp),
+                            color = ext.softSurface.copy(alpha = 0.55f),
                             border = BorderStroke(1.dp, ext.cardBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable { showSeriesDialog = true }
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -807,17 +877,17 @@ fun BookDetailScreen(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.CollectionsBookmark,
+                                        imageVector = Icons.AutoMirrored.Rounded.LibraryBooks,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column {
                                         val label = currentBook.formattedSeriesLabel
                                         Text(
-                                            text = label ?: "Adicionar a uma série / saga",
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = label?.let { "Série / Saga: $it" } ?: "Adicionar a uma série / saga",
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = if (label != null) FontWeight.SemiBold else FontWeight.Medium,
                                             color = if (label != null) MaterialTheme.colorScheme.onSurface else ext.mutedText
                                         )
@@ -825,35 +895,36 @@ fun BookDetailScreen(
                                             val readInSeries = seriesBooks.count { it.status == ReadingStatus.READ }
                                             Text(
                                                 text = "$readInSeries de ${seriesBooks.size} lidos nesta série",
-                                                style = MaterialTheme.typography.labelSmall,
+                                                style = MaterialTheme.typography.bodySmall,
                                                 color = ext.mutedText
                                             )
                                         }
                                     }
                                 }
-                                Text(
-                                    text = if (currentBook.seriesName.isNullOrBlank()) "Definir" else "Editar",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "Editar série",
+                                    tint = ext.mutedText,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
 
                         // Empréstimo inner rounded container
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = ext.softSurface,
+                            shape = RoundedCornerShape(12.dp),
+                            color = ext.softSurface.copy(alpha = 0.55f),
                             border = BorderStroke(1.dp, ext.cardBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
                                 .then(if (!currentBook.isLent) Modifier.clickable { showLoanDialog = true } else Modifier)
                         ) {
                             if (currentBook.isLent) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -862,10 +933,10 @@ fun BookDetailScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Handshake,
+                                            imageVector = Icons.Rounded.HowToReg,
                                             contentDescription = null,
-                                            tint = Color(0xFFF59E0B),
-                                            modifier = Modifier.size(20.dp)
+                                            tint = MaterialTheme.colorScheme.tertiary,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
                                         val sincePart = currentBook.lentAt?.let { " desde ${formatEpochDay(it).take(5)}" }.orEmpty()
@@ -878,7 +949,7 @@ fun BookDetailScreen(
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = ext.tealAccent.copy(alpha = 0.18f),
+                                        color = ext.tealContainer,
                                         modifier = Modifier.clickable {
                                             scope.launch {
                                                 repository.updateBookLoan(currentBook.id, null, null)
@@ -888,10 +959,10 @@ fun BookDetailScreen(
                                     ) {
                                         Text(
                                             text = "Devolvido",
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = ext.tealAccent,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            color = ext.onTealContainer,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                         )
                                     }
                                 }
@@ -899,12 +970,12 @@ fun BookDetailScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Handshake,
+                                        imageVector = Icons.Rounded.HowToReg,
                                         contentDescription = null,
                                         tint = ext.mutedText,
                                         modifier = Modifier.size(16.dp)
@@ -932,8 +1003,8 @@ fun BookDetailScreen(
 
             item {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = ext.cardBackground,
+                    shape = RoundedCornerShape(12.dp),
+                    color = ext.softSurface,
                     border = BorderStroke(1.dp, ext.cardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1240,8 +1311,17 @@ fun BookDetailScreen(
     }
 
     if (showAddHistoryDialog && currentBook != null) {
+        val curSummary = if (currentBook.isAudiobook) {
+            "${currentBook.authors} · Atual: ${formatDurationMinutes(currentBook.currentDurationMinutes)}"
+        } else if (currentBook.totalPages > 0) {
+            "${currentBook.authors} · Atual: Pág. ${currentBook.currentPage} de ${currentBook.totalPages}"
+        } else {
+            "${currentBook.authors} · Atual: Pág. ${currentBook.currentPage}"
+        }
         ReadingHistoryDialog(
             title = if (currentBook.isAudiobook) "Registrar progresso de áudio" else "Registrar progresso",
+            bookTitle = currentBook.title,
+            bookSubtitle = curSummary,
             isAudiobook = currentBook.isAudiobook,
             totalPages = currentBook.totalPages,
             totalDurationMinutes = currentBook.totalDurationMinutes,
@@ -1308,8 +1388,17 @@ fun BookDetailScreen(
                 }
             )
         } else {
+            val curSummary = if (currentBook.isAudiobook) {
+                "${currentBook.authors} · Atual: ${formatDurationMinutes(currentBook.currentDurationMinutes)}"
+            } else if (currentBook.totalPages > 0) {
+                "${currentBook.authors} · Atual: Pág. ${currentBook.currentPage} de ${currentBook.totalPages}"
+            } else {
+                "${currentBook.authors} · Atual: Pág. ${currentBook.currentPage}"
+            }
             ReadingHistoryDialog(
                 title = "Editar progresso",
+                bookTitle = currentBook.title,
+                bookSubtitle = curSummary,
                 isAudiobook = currentBook.isAudiobook,
                 totalPages = currentBook.totalPages,
                 totalDurationMinutes = currentBook.totalDurationMinutes,
@@ -1581,8 +1670,8 @@ private fun BookHeroHeader(
             coverUrl = book.coverUrl,
             title = book.title,
             format = book.format,
-            width = 92.dp,
-            height = 136.dp
+            width = 112.dp,
+            height = 168.dp
         )
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -1594,7 +1683,10 @@ private fun BookHeroHeader(
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = book.authors,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                ),
                 color = ext.mutedText
             )
             if (!book.narrator.isNullOrBlank()) {
@@ -1648,20 +1740,22 @@ private fun BookHeroHeader(
                 BookFormat.entries.forEach { format ->
                     val selected = book.format == format
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary else ext.softSurface,
-                        border = if (selected) null else BorderStroke(0.5.dp, ext.cardBorder),
-                        modifier = Modifier.clickable { onFormatSelected(format) }
+                        shape = RoundedCornerShape(50),
+                        color = if (selected) MaterialTheme.colorScheme.primary else ext.cardBackground,
+                        border = if (selected) null else BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onFormatSelected(format) }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = format.icon(),
                                 contentDescription = null,
                                 tint = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -1779,6 +1873,8 @@ private fun EditorialHistoryCard(
 @Composable
 private fun ReadingHistoryDialog(
     title: String,
+    bookTitle: String,
+    bookSubtitle: String,
     isAudiobook: Boolean,
     totalPages: Int,
     totalDurationMinutes: Int,
@@ -1789,237 +1885,24 @@ private fun ReadingHistoryDialog(
     onDismiss: () -> Unit,
     onConfirm: (page: Int?, durationMinutes: Int?, percentage: Float?, note: String) -> Unit
 ) {
-    val ext = EstanteThemeColors.extended
-    var usePercentage by remember {
-        mutableStateOf(initialPage == null && initialDurationMinutes == null && initialPercentage != null)
-    }
-    var pageInput by remember { mutableStateOf(initialPage?.toString().orEmpty()) }
-    var hoursInput by remember {
-        mutableStateOf(((initialDurationMinutes ?: 0) / 60).takeIf { it > 0 }?.toString().orEmpty())
-    }
-    var minsInput by remember {
-        mutableStateOf(((initialDurationMinutes ?: 0) % 60).takeIf { it > 0 }?.toString().orEmpty())
-    }
-    var percentInput by remember {
-        mutableStateOf(
-            initialPercentage?.let { pct ->
-                if (pct % 1f == 0f) pct.toInt().toString() else String.format(java.util.Locale.US, "%.1f", pct)
-            }.orEmpty()
-        )
-    }
-    var noteInput by remember { mutableStateOf(initialNote) }
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = ext.softSurface,
-        unfocusedContainerColor = ext.softSurface,
-        focusedBorderColor = MaterialTheme.colorScheme.primary,
-        unfocusedBorderColor = ext.cardBorder
+    com.carlos.estante.ui.components.ProgressNoteBottomSheet(
+        eyebrowTitle = title,
+        bookTitle = bookTitle,
+        bookSubtitle = bookSubtitle,
+        isAudiobook = isAudiobook,
+        totalPages = totalPages,
+        totalDurationMinutes = totalDurationMinutes,
+        initialPage = initialPage,
+        initialDurationMinutes = initialDurationMinutes,
+        initialPercentage = initialPercentage,
+        initialNote = initialNote,
+        allowNoteOnly = false,
+        onDismiss = onDismiss,
+        onConfirm = onConfirm
     )
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = ext.cardBackground,
-            border = BorderStroke(1.dp, ext.cardBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Atualize seu avanço e anote se quiser",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ext.mutedText
-                        )
-                    }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Fechar",
-                            tint = ext.mutedText,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                // Stitch pill segmented toggle
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ext.softSurface,
-                    border = BorderStroke(1.dp, ext.cardBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf(
-                            false to (if (isAudiobook) "Por tempo" else "Por página"),
-                            true to "Por %"
-                        ).forEach { (isPct, label) ->
-                            val selected = usePercentage == isPct
-                            Surface(
-                                shape = RoundedCornerShape(9.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(36.dp)
-                                    .clickable { usePercentage = isPct }
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxSize(),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (!usePercentage) {
-                    if (isAudiobook) {
-                        if (totalDurationMinutes > 0) {
-                            Text(
-                                text = "Duração total: ${formatDurationMinutes(totalDurationMinutes)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ext.mutedText
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = hoursInput,
-                                onValueChange = { hoursInput = it.filter { ch -> ch.isDigit() } },
-                                label = { Text("Horas") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = fieldColors,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = minsInput,
-                                onValueChange = { minsInput = it.filter { ch -> ch.isDigit() }.take(4) },
-                                label = { Text("Minutos") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = fieldColors,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    } else {
-                        OutlinedTextField(
-                            value = pageInput,
-                            onValueChange = { pageInput = it.filter { ch -> ch.isDigit() }.take(6) },
-                            label = {
-                                Text(if (totalPages > 0) "Página atual (de $totalPages)" else "Página atual")
-                            },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = fieldColors,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = percentInput,
-                        onValueChange = { raw ->
-                            val normalized = raw.replace(',', '.')
-                            val filtered = buildString {
-                                var dotSeen = false
-                                for (ch in normalized) {
-                                    if (ch.isDigit()) {
-                                        append(ch)
-                                    } else if (ch == '.' && !dotSeen) {
-                                        append(ch)
-                                        dotSeen = true
-                                    }
-                                }
-                            }.take(6)
-                            percentInput = filtered
-                        },
-                        label = { Text(if (isAudiobook) "Porcentagem ouvida (0 a 100)" else "Porcentagem lida (0 a 100)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = fieldColors,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                OutlinedTextField(
-                    value = noteInput,
-                    onValueChange = { noteInput = it },
-                    label = { Text("Nota / reflexão (opcional)") },
-                    placeholder = { Text("Se quiser, anote um trecho ou pensamento...") },
-                    minLines = 2,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                val pageVal = if (!usePercentage && !isAudiobook) pageInput.toIntOrNull() else null
-                val durVal = if (!usePercentage && isAudiobook) {
-                    val h = hoursInput.toIntOrNull() ?: 0
-                    val m = minsInput.toIntOrNull() ?: 0
-                    (h * 60 + m).takeIf { hoursInput.isNotBlank() || minsInput.isNotBlank() }
-                } else null
-                val pctVal = if (usePercentage) percentInput.toFloatOrNull() else null
-                val canSave = pageVal != null || durVal != null || pctVal != null
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, ext.cardBorder),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                    ) {
-                        Text("Cancelar", style = MaterialTheme.typography.labelLarge)
-                    }
-                    Button(
-                        enabled = canSave,
-                        onClick = { onConfirm(pageVal, durVal, pctVal, noteInput) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                    ) {
-                        Text("Salvar", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BookNoteDialog(
     title: String,
@@ -2029,102 +1912,155 @@ private fun BookNoteDialog(
     onConfirm: (note: String, referencePage: Int?) -> Unit
 ) {
     val ext = EstanteThemeColors.extended
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var noteInput by remember { mutableStateOf(initialNote) }
     var refPageInput by remember { mutableStateOf(initialReferencePage?.toString().orEmpty()) }
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = ext.softSurface,
-        unfocusedContainerColor = ext.softSurface,
+        focusedContainerColor = MaterialTheme.colorScheme.background,
+        unfocusedContainerColor = MaterialTheme.colorScheme.background,
         focusedBorderColor = MaterialTheme.colorScheme.primary,
         unfocusedBorderColor = ext.cardBorder
     )
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = ext.cardBackground,
-            border = BorderStroke(1.dp, ext.cardBorder),
-            modifier = Modifier.fillMaxWidth()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = ext.cardBackground,
+        dragHandle = null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+            Surface(
+                shape = CircleShape,
+                color = ext.cardBorder,
+                modifier = Modifier
+                    .width(40.dp)
+                    .height(4.dp)
+                    .align(Alignment.CenterHorizontally)
+            ) {}
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Salve citações, ideias ou reflexões",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ext.mutedText
-                        )
-                    }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Salve citações, ideias ou reflexões",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = ext.softSurface,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onDismiss)
+                ) {
+                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "Fechar",
-                            tint = ext.mutedText,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                 }
+            }
 
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Nota / citação / reflexão",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 OutlinedTextField(
                     value = noteInput,
                     onValueChange = { noteInput = it },
-                    label = { Text("Nota / citação / reflexão") },
                     placeholder = { Text("Escreva uma citação ou pensamento sobre o livro...") },
                     minLines = 4,
                     shape = RoundedCornerShape(12.dp),
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
 
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Página de referência (opcional)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 OutlinedTextField(
                     value = refPageInput,
                     onValueChange = { refPageInput = it.filter { ch -> ch.isDigit() } },
-                    label = { Text("Página de referência (opcional)") },
+                    placeholder = { Text("Ex.: 142") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(12.dp),
+                    color = ext.softSurface,
+                    border = BorderStroke(1.dp, ext.cardBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, ext.cardBorder),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                    ) {
-                        Text("Cancelar", style = MaterialTheme.typography.labelLarge)
+                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "Cancelar",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
-                    Button(
-                        enabled = noteInput.isNotBlank(),
-                        onClick = {
-                            onConfirm(noteInput.trim(), refPageInput.toIntOrNull()?.takeIf { it > 0 })
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                    ) {
-                        Text("Salvar", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    }
+                }
+                Button(
+                    enabled = noteInput.isNotBlank(),
+                    onClick = {
+                        onConfirm(noteInput.trim(), refPageInput.toIntOrNull()?.takeIf { it > 0 })
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                ) {
+                    Text(
+                        text = "Salvar",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

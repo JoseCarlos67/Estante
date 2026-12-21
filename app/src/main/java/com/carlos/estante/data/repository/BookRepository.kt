@@ -81,12 +81,17 @@ class BookRepository(
     val initialColorPalette: AppColorPalette
         get() = preferencesRepository.initialColorPalette
 
+    val initialAppIconStyle: com.carlos.estante.data.local.AppIconStyle
+        get() = preferencesRepository.initialAppIconStyle
+
     val initialShelfViewMode: ShelfViewMode
         get() = preferencesRepository.initialShelfViewMode
 
     val themeMode: Flow<AppThemeMode> = preferencesRepository.themeMode
 
     val colorPalette: Flow<AppColorPalette> = preferencesRepository.colorPalette
+
+    val appIconStyle: Flow<com.carlos.estante.data.local.AppIconStyle> = preferencesRepository.appIconStyle
 
     val shelfViewMode: Flow<ShelfViewMode> = preferencesRepository.shelfViewMode
 
@@ -108,6 +113,10 @@ class BookRepository(
 
     suspend fun setColorPalette(palette: AppColorPalette) {
         preferencesRepository.setColorPalette(palette)
+    }
+
+    suspend fun setAppIconStyle(style: com.carlos.estante.data.local.AppIconStyle) {
+        preferencesRepository.setAppIconStyle(style)
     }
 
     suspend fun setShelfViewMode(mode: ShelfViewMode) {

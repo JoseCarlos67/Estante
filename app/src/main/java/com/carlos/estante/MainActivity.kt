@@ -177,12 +177,15 @@ private fun EstanteApp(
         currentRoute == Routes.DETAIL
 
     fun cycleTheme() {
-        val next = when (themeMode) {
-            AppThemeMode.SYSTEM -> AppThemeMode.DARK
-            AppThemeMode.DARK -> AppThemeMode.LIGHT
-            AppThemeMode.LIGHT -> AppThemeMode.SYSTEM
+        scope.launch {
+            val current = repository.themeMode.first()
+            val next = when (current) {
+                AppThemeMode.SYSTEM -> AppThemeMode.DARK
+                AppThemeMode.DARK -> AppThemeMode.LIGHT
+                AppThemeMode.LIGHT -> AppThemeMode.SYSTEM
+            }
+            repository.setThemeMode(next)
         }
-        scope.launch { repository.setThemeMode(next) }
     }
 
     Scaffold(
@@ -259,10 +262,12 @@ private fun EstanteApp(
                 )
         ) {
             composable(Routes.LIBRARY) {
+                val liveThemeMode by repository.themeMode
+                    .collectAsStateWithLifecycle(initialValue = themeMode)
                 LibraryScreen(
                     repository = repository,
-                    themeMode = themeMode,
-                    onToggleTheme = ::cycleTheme,
+                    themeMode = liveThemeMode,
+                    onToggleTheme = { cycleTheme() },
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onBookClick = { bookId -> navController.navigate(Routes.detail(bookId)) },
                     onScanBarcodeClick = { navController.navigate(Routes.SCANNER) }
@@ -270,10 +275,12 @@ private fun EstanteApp(
             }
 
             composable(Routes.STATS) {
+                val liveThemeMode by repository.themeMode
+                    .collectAsStateWithLifecycle(initialValue = themeMode)
                 StatsScreen(
                     repository = repository,
-                    themeMode = themeMode,
-                    onSelectTheme = { mode -> scope.launch { repository.setThemeMode(mode) } },
+                    themeMode = liveThemeMode,
+                    onToggleTheme = { cycleTheme() },
                     onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                     onBookClick = { bookId -> navController.navigate(Routes.detail(bookId)) }
                 )
@@ -281,17 +288,30 @@ private fun EstanteApp(
 
             composable(Routes.SETTINGS) {
                 val context = androidx.compose.ui.platform.LocalContext.current
+                val liveThemeMode by repository.themeMode
+                    .collectAsStateWithLifecycle(initialValue = themeMode)
+                val liveColorPalette by repository.colorPalette
+                    .collectAsStateWithLifecycle(initialValue = colorPalette)
+                val liveIconStyle by repository.appIconStyle
+                    .collectAsStateWithLifecycle(initialValue = repository.initialAppIconStyle)
                 SettingsScreen(
                     repository = repository,
                     lookupService = lookupService,
                     driveBackupClient = driveBackupClient,
-                    themeMode = themeMode,
-                    colorPalette = colorPalette,
+                    themeMode = liveThemeMode,
+                    colorPalette = liveColorPalette,
+                    iconStyle = liveIconStyle,
                     onSelectTheme = { mode -> scope.launch { repository.setThemeMode(mode) } },
                     onSelectPalette = { palette ->
                         scope.launch {
                             repository.setColorPalette(palette)
-                            AppIconManager.applyPaletteIcon(context, palette)
+                            AppIconManager.applyIcon(context, palette, liveIconStyle)
+                        }
+                    },
+                    onSelectIconStyle = { style ->
+                        scope.launch {
+                            repository.setAppIconStyle(style)
+                            AppIconManager.applyIcon(context, liveColorPalette, style)
                         }
                     },
                     onNavigateBack = { popBackSafely() }
@@ -328,6 +348,11 @@ private fun EstanteApp(
                 BarcodeScannerScreen(
                     onBarcodeScanned = { scannedIsbn ->
                         navController.navigate(Routes.search(scannedIsbn)) {
+                            popUpTo(Routes.SCANNER) { inclusive = true }
+                        }
+                    },
+                    onManualEntry = {
+                        navController.navigate(Routes.manualAdd()) {
                             popUpTo(Routes.SCANNER) { inclusive = true }
                         }
                     },

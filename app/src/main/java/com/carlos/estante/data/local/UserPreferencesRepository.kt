@@ -23,10 +23,16 @@ enum class AppThemeMode(val label: String) {
 }
 
 enum class AppColorPalette(val label: String) {
-    INDIGO_INK("Tinta & Índigo"),
+    INDIGO_INK("Terracota & Papel"),
     EMERALD_OBSIDIAN("Esmeralda"),
     AMETHYST_SLATE("Ametista"),
-    CARBON_AMBER("Âmbar & Carvão")
+    CARBON_AMBER("E-Ink")
+}
+
+enum class AppIconStyle(val label: String) {
+    MONOGRAM("Monograma e."),
+    SHELF("Estante"),
+    OPEN_BOOK("Livro aberto")
 }
 
 enum class ShelfViewMode {
@@ -44,6 +50,7 @@ class UserPreferencesRepository(private val context: Context) {
         val ANNUAL_READING_GOAL = intPreferencesKey("annual_reading_goal")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val COLOR_PALETTE = stringPreferencesKey("color_palette")
+        val APP_ICON_STYLE = stringPreferencesKey("app_icon_style")
         val SHELF_VIEW_MODE = stringPreferencesKey("shelf_view_mode")
         val LAST_DRIVE_BACKUP_AT = longPreferencesKey("last_drive_backup_at")
         val AUTO_DRIVE_BACKUP = booleanPreferencesKey("auto_drive_backup")
@@ -62,6 +69,11 @@ class UserPreferencesRepository(private val context: Context) {
             AppColorPalette.valueOf(quickCache.getString("color_palette", "") ?: "")
         }.getOrDefault(AppColorPalette.INDIGO_INK)
 
+    val initialAppIconStyle: AppIconStyle
+        get() = runCatching {
+            AppIconStyle.valueOf(quickCache.getString("app_icon_style", "") ?: "")
+        }.getOrDefault(AppIconStyle.MONOGRAM)
+
     val initialShelfViewMode: ShelfViewMode
         get() = runCatching {
             ShelfViewMode.valueOf(quickCache.getString("shelf_view_mode", "") ?: "")
@@ -79,6 +91,11 @@ class UserPreferencesRepository(private val context: Context) {
     val colorPalette: Flow<AppColorPalette> = context.dataStore.data.map { prefs ->
         val raw = prefs[Keys.COLOR_PALETTE]
         runCatching { AppColorPalette.valueOf(raw ?: "") }.getOrDefault(AppColorPalette.INDIGO_INK)
+    }
+
+    val appIconStyle: Flow<AppIconStyle> = context.dataStore.data.map { prefs ->
+        val raw = prefs[Keys.APP_ICON_STYLE]
+        runCatching { AppIconStyle.valueOf(raw ?: "") }.getOrDefault(AppIconStyle.MONOGRAM)
     }
 
     val shelfViewMode: Flow<ShelfViewMode> = context.dataStore.data.map { prefs ->
@@ -120,6 +137,13 @@ class UserPreferencesRepository(private val context: Context) {
         quickCache.edit().putString("color_palette", palette.name).apply()
         context.dataStore.edit { prefs ->
             prefs[Keys.COLOR_PALETTE] = palette.name
+        }
+    }
+
+    suspend fun setAppIconStyle(style: AppIconStyle) {
+        quickCache.edit().putString("app_icon_style", style.name).apply()
+        context.dataStore.edit { prefs ->
+            prefs[Keys.APP_ICON_STYLE] = style.name
         }
     }
 

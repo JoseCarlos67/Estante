@@ -28,11 +28,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,7 +53,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +70,7 @@ import com.carlos.estante.data.repository.AddBookResult
 import com.carlos.estante.data.repository.BookRepository
 import com.carlos.estante.domain.BookDuplicateMatcher
 import com.carlos.estante.domain.StatusTransitionHelper
+import com.carlos.estante.ui.components.BarcodeScannerIcon
 import com.carlos.estante.ui.components.BookCover
 import com.carlos.estante.ui.components.EditorialCard
 import com.carlos.estante.ui.components.icon
@@ -137,179 +140,146 @@ fun SearchBookScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(bottom = innerPadding.calculateBottomPadding())
-                .padding(horizontal = 18.dp)
         ) {
-            // Editorial Top Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onNavigateBack,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Voltar",
-                        tint = MaterialTheme.colorScheme.onBackground
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Adicionar livro",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Pesquise por nome, ISBN ou código de barras",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ext.mutedText
-                    )
-                }
-            }
-
-            // Segmented Toggle: Nome ou ISBN | Código de barras
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = ext.softSurface,
-                border = BorderStroke(1.dp, ext.cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            // Stitch Top Header: circular Back + "Adicionar livro" + full-width 1dp divider
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = ext.cardBackground,
-                        border = BorderStroke(0.5.dp, ext.cardBorder),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(38.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Nome ou ISBN",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = ext.softSurface,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(38.dp)
-                            .clickable(onClick = onOpenScanner)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.QrCodeScanner,
-                                contentDescription = null,
-                                tint = ext.mutedText,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Código de barras",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = ext.mutedText,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // White Bordered Search Input
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = ext.cardBackground,
-                border = BorderStroke(1.dp, ext.cardBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = ext.mutedText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = "Ex: 9788576573135 ou Torto Arado",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = ext.mutedText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = ext.cardBackground,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable { onNavigateBack() }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Voltar",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { performSearch(query) }),
-                            modifier = Modifier.fillMaxWidth()
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Adicionar livro",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (query.isNotEmpty()) {
-                        IconButton(
-                            onClick = { query = "" },
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Limpar",
-                                tint = ext.mutedText,
-                                modifier = Modifier.size(18.dp)
+                }
+                HorizontalDivider(color = ext.cardBorder, thickness = 1.dp)
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp)
+            ) {
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Single-row Search Input + Square Barcode Scanner Button (Stitch layout)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ext.cardBackground,
+                    border = BorderStroke(1.dp, ext.cardBorder),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = ext.mutedText,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    text = "Título, autor ou ISBN...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = ext.mutedText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { performSearch(query) }),
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
+                        if (query.isNotEmpty()) {
+                            IconButton(
+                                onClick = { query = "" },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Limpar",
+                                    tint = ext.mutedText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = { performSearch(query) },
+                            shape = RoundedCornerShape(9.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text("Buscar", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Button(
-                        onClick = { performSearch(query) },
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(34.dp)
-                    ) {
-                        Text("Buscar", style = MaterialTheme.typography.labelMedium)
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ext.cardBackground,
+                    border = BorderStroke(1.dp, ext.cardBorder),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenScanner)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = BarcodeScannerIcon,
+                            contentDescription = "Escanear código de barras",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(21.dp)
+                        )
                     }
                 }
             }
@@ -451,7 +421,8 @@ fun SearchBookScreen(
                             } else {
                                 CompactEditionCard(
                                     item = item,
-                                    alreadyInLibrary = existingMatch != null,
+                                    existingBookId = existingMatch?.id,
+                                    onOpenExisting = { existingId -> onBookAdded(existingId) },
                                     onExpandClick = { expandedIndex = index }
                                 )
                             }
@@ -504,6 +475,7 @@ fun SearchBookScreen(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -534,55 +506,51 @@ private fun ExpandedEditionCard(
                     coverUrl = item.coverUrl,
                     title = item.title,
                     format = selectedFormat,
-                    width = 64.dp,
-                    height = 94.dp
+                    width = 96.dp,
+                    height = 144.dp
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = ext.tealContainer
-                    ) {
-                        Text(
-                            text = if (isExactIsbnMatch) "Correspondência exata ISBN" else item.source,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ext.onTealContainer,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (isExactIsbnMatch) "Correspondência exata ISBN" else "Edição encontrada",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ext.tealAccent,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = item.title,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val authorPublisher = buildString {
-                        append(item.authors)
-                        if (!item.publisher.isNullOrBlank()) {
-                            append(" · ${item.publisher}")
-                        }
-                        if (!item.publishedYear.isNullOrBlank()) {
-                            append(" (${item.publishedYear})")
-                        }
-                    }
                     Text(
-                        text = authorPublisher,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = item.authors,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = ext.mutedText,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val isbnPages = listOfNotNull(
-                        item.isbn?.let { "ISBN $it" },
-                        item.totalPages.takeIf { it > 0 }?.let { "$it págs." }
+                    val metaLine = listOfNotNull(
+                        item.publishedYear?.takeIf { it.isNotBlank() },
+                        item.totalPages.takeIf { it > 0 }?.let { "$it páginas" },
+                        item.publisher?.takeIf { it.isNotBlank() }
                     ).joinToString(" · ")
-                    if (isbnPages.isNotEmpty()) {
+                    if (metaLine.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = metaLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.mutedText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (!item.isbn.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = isbnPages,
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "ISBN ${item.isbn}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                             color = ext.mutedText
                         )
                     }
@@ -635,48 +603,37 @@ private fun ExpandedEditionCard(
                     }
                 }
             } else {
-                Text(
-                    text = "Onde você tem este livro?",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = ext.mutedText
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BookFormat.entries.chunked(2).forEach { rowFormats ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // 4-column format selector (Stitch style: Físico | Kindle | Celular | Áudio)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    BookFormat.entries.forEach { format ->
+                        val selected = selectedFormat == format
+                        val shortLabel = if (format == BookFormat.AUDIOBOOK) "Áudio" else format.label
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else ext.softSurface.copy(alpha = 0.55f),
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else ext.cardBorder
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectFormat(format) }
                         ) {
-                            rowFormats.forEach { format ->
-                                val selected = selectedFormat == format
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else ext.softSurface,
-                                    border = if (selected) null else BorderStroke(1.dp, ext.cardBorder),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { onSelectFormat(format) }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = format.icon(),
-                                            contentDescription = null,
-                                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else ext.mutedText,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text(
-                                            text = format.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = shortLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
@@ -684,47 +641,69 @@ private fun ExpandedEditionCard(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                // 3-column actions: Quero ler | Lendo | Lido (Stitch style)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
-                        enabled = !isSaving,
-                        onClick = { onAddWithStatus(ReadingStatus.WANT_TO_READ) },
+                    Surface(
                         shape = RoundedCornerShape(10.dp),
+                        color = ext.softSurface,
                         border = BorderStroke(1.dp, ext.cardBorder),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = ext.softSurface,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        ),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = !isSaving) { onAddWithStatus(ReadingStatus.WANT_TO_READ) }
                     ) {
-                        Text(
-                            text = "Quero ler",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Quero ler",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
                     }
-                    Button(
-                        enabled = !isSaving,
-                        onClick = { onAddWithStatus(ReadingStatus.READING) },
+                    Surface(
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = !isSaving) { onAddWithStatus(ReadingStatus.READING) }
                     ) {
-                        Text(
-                            text = "Começar hoje",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Lendo",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ext.tealContainer,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = !isSaving) { onAddWithStatus(ReadingStatus.READ) }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "Lido",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ext.onTealContainer,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -735,13 +714,15 @@ private fun ExpandedEditionCard(
 @Composable
 private fun CompactEditionCard(
     item: BookSearchResult,
-    alreadyInLibrary: Boolean,
+    existingBookId: Long?,
+    onOpenExisting: (Long) -> Unit,
     onExpandClick: () -> Unit
 ) {
     val ext = EstanteThemeColors.extended
+    val alreadyInLibrary = existingBookId != null
     EditorialCard(
         modifier = Modifier.fillMaxWidth(),
-        onClick = onExpandClick
+        onClick = { if (existingBookId != null) onOpenExisting(existingBookId) else onExpandClick() }
     ) {
         Row(
             modifier = Modifier
@@ -752,11 +733,28 @@ private fun CompactEditionCard(
             BookCover(
                 coverUrl = item.coverUrl,
                 title = item.title,
-                width = 46.dp,
-                height = 66.dp
+                width = 48.dp,
+                height = 72.dp
             )
             Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (alreadyInLibrary) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = ext.tealContainer
+                    ) {
+                        Text(
+                            text = "Já na estante",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ext.onTealContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 Text(
                     text = item.title,
                     style = MaterialTheme.typography.titleSmall,
@@ -776,37 +774,49 @@ private fun CompactEditionCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (alreadyInLibrary) {
-                    Text(
-                        text = "Já na estante",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = ext.tealAccent
-                    )
-                } else if (!item.isbn.isNullOrBlank()) {
+                if (!alreadyInLibrary && !item.isbn.isNullOrBlank()) {
                     Text(
                         text = "ISBN ${item.isbn}",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = ext.mutedText
                     )
                 }
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Surface(
-                shape = CircleShape,
-                color = if (alreadyInLibrary) ext.tealContainer else ext.softSurface,
-                border = BorderStroke(1.dp, if (alreadyInLibrary) ext.tealAccent else ext.cardBorder),
-                modifier = Modifier
-                    .size(34.dp)
-                    .clickable(onClick = onExpandClick)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (alreadyInLibrary) Icons.Rounded.Check else Icons.Rounded.Add,
-                        contentDescription = if (alreadyInLibrary) "Já na estante" else "Selecionar edição",
-                        tint = if (alreadyInLibrary) ext.onTealContainer else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
+            if (existingBookId != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onOpenExisting(existingBookId) }
+                ) {
+                    Text(
+                        text = "Abrir",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
+                }
+            } else {
+                Surface(
+                    shape = CircleShape,
+                    color = ext.softSurface,
+                    border = BorderStroke(1.dp, ext.cardBorder),
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onExpandClick)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Selecionar edição",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

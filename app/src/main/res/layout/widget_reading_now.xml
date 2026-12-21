@@ -22,7 +22,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="LENDO AGORA · ESTANTE"
-            android:textColor="#8BA8FF"
+            android:textColor="#DF9243"
             android:textSize="10sp"
             android:textStyle="bold" />
 
@@ -31,7 +31,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="0%"
-            android:textColor="#34D399"
+            android:textColor="#6BB3A0"
             android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -44,7 +44,7 @@
         android:ellipsize="end"
         android:maxLines="2"
         android:text="Nenhuma leitura em andamento"
-        android:textColor="#F8FAFF"
+        android:textColor="#F3EDE2"
         android:textSize="15sp"
         android:textStyle="bold" />
 
@@ -56,7 +56,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="Toque para abrir sua estante"
-        android:textColor="#A6B4CC"
+        android:textColor="#BFB5A6"
         android:textSize="12sp" />
 
     <ProgressBar
@@ -67,8 +67,8 @@
         android:layout_marginTop="10dp"
         android:max="100"
         android:progress="0"
-        android:progressTint="#8BA8FF"
-        android:progressBackgroundTint="#33415C" />
+        android:progressTint="#DF9243"
+        android:progressBackgroundTint="#2A221E" />
 
     <TextView
         android:id="@+id/widget_detail"
@@ -78,7 +78,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="Toque para atualizar o progresso"
-        android:textColor="#8F9EB8"
+        android:textColor="#BFB5A6"
         android:textSize="11sp" />
 
 </LinearLayout>

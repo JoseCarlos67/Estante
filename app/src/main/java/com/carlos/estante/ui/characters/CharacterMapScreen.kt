@@ -39,13 +39,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -84,7 +87,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -94,6 +99,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.carlos.estante.data.local.entity.BookCharacterEntity
@@ -265,29 +271,53 @@ fun CharacterMapScreen(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            if (selectedCharacter == null) {
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            // In Map mode (activeTab == 0), floating controls live cleanly INSIDE the framed canvas
+            if (activeTab == 1 && selectedCharacter == null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (characters.size >= 2) {
-                        SmallFloatingActionButton(
-                            onClick = {
-                                preselectedFromId = selectedCharacterId
-                                showAddRelationDialog = true
-                            },
-                            containerColor = ext.cardBackground,
-                            contentColor = MaterialTheme.colorScheme.primary
+                        Surface(
+                            shape = CircleShape,
+                            color = ext.cardBackground,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            shadowElevation = 4.dp,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    preselectedFromId = null
+                                    showAddRelationDialog = true
+                                }
                         ) {
-                            Icon(Icons.Rounded.Link, contentDescription = "Nova conexão")
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Link,
+                                    contentDescription = "Nova conexão",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
-                    FloatingActionButton(
-                        onClick = { showAddCharacterDialog = true },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        shadowElevation = 5.dp,
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(CircleShape)
+                            .clickable { showAddCharacterDialog = true }
                     ) {
-                        Icon(Icons.Rounded.PersonAdd, contentDescription = "Novo personagem")
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.PersonAdd,
+                                contentDescription = "Novo personagem",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -299,134 +329,180 @@ fun CharacterMapScreen(
                 .statusBarsPadding()
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
-            // Top bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            // Top bar (Stitch style: circular 36dp buttons + 1dp bottom divider)
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    IconButton(onClick = onNavigateBack, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Voltar",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Mapa de personagens",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = book?.title.orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ext.mutedText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { showImportDialog = true },
-                        modifier = Modifier.size(36.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = "Importar mapa",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    if (characters.isNotEmpty()) {
-                        var showExportMenu by remember { mutableStateOf(false) }
-                        Box {
-                            IconButton(
-                                onClick = { showExportMenu = true },
-                                modifier = Modifier.size(36.dp)
-                            ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = ext.cardBackground,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable { onNavigateBack() }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Upload,
-                                    contentDescription = "Exportar mapa",
-                                    tint = ext.mutedText,
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Voltar",
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
-                            androidx.compose.material3.DropdownMenu(
-                                expanded = showExportMenu,
-                                onDismissRequest = { showExportMenu = false }
-                            ) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text("Exportar JSON (Desktop / Backup)") },
-                                    onClick = {
-                                        showExportMenu = false
-                                        val slug = (book?.title ?: "mapa")
-                                            .lowercase()
-                                            .replace(Regex("[^a-z0-9]+"), "-")
-                                            .trim('-')
-                                            .ifBlank { "mapa" }
-                                        exportJsonLauncher.launch("mapa-$slug.json")
-                                    }
-                                )
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text("Salvar imagem PNG na Galeria") },
-                                    onClick = {
-                                        showExportMenu = false
-                                        scope.launch {
-                                            CharacterMapPngRenderer.renderAndSaveToGallery(
-                                                context = context,
-                                                bookTitle = book?.title ?: "Estante",
-                                                characters = characters,
-                                                relations = relations
-                                            ).onSuccess {
-                                                snackbarHostState.showSnackbar("Mapa salvo em Pictures/Estante!")
-                                            }.onFailure { err ->
-                                                snackbarHostState.showSnackbar("Erro ao gerar PNG: ${err.message}")
-                                            }
-                                        }
-                                    }
-                                )
-                            }
                         }
-                    }
-                    if (activeTab == 0 && characters.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    pendingAutoFitAfterLayout = true
-                                    repository.autoLayoutCharacters(bookId)
-                                    liveDragPositions.clear()
-                                    snackbarHostState.showSnackbar("Mapa reorganizado com repulsão")
-                                }
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoFixHigh,
-                                contentDescription = "Auto-organizar mapa",
-                                tint = ext.tealAccent,
-                                modifier = Modifier.size(20.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Mapa de personagens",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val bookSubtitle = listOfNotNull(
+                                book?.title?.takeIf { it.isNotBlank() },
+                                book?.authors?.takeIf { it.isNotBlank() }
+                            ).joinToString(" · ")
+                            Text(
+                                text = bookSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ext.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = ext.cardBackground,
+                            border = BorderStroke(1.dp, ext.cardBorder),
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable { showImportDialog = true }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Upload,
+                                    contentDescription = "Importar mapa",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        if (characters.isNotEmpty()) {
+                            var showExportMenu by remember { mutableStateOf(false) }
+                            Box {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = ext.cardBackground,
+                                    border = BorderStroke(1.dp, ext.cardBorder),
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .clickable { showExportMenu = true }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = "Exportar mapa",
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                androidx.compose.material3.DropdownMenu(
+                                    expanded = showExportMenu,
+                                    onDismissRequest = { showExportMenu = false }
+                                ) {
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text("Exportar JSON (Desktop / Backup)") },
+                                        onClick = {
+                                            showExportMenu = false
+                                            val slug = (book?.title ?: "mapa")
+                                                .lowercase()
+                                                .replace(Regex("[^a-z0-9]+"), "-")
+                                                .trim('-')
+                                                .ifBlank { "mapa" }
+                                            exportJsonLauncher.launch("mapa-$slug.json")
+                                        }
+                                    )
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text("Salvar imagem PNG na Galeria") },
+                                        onClick = {
+                                            showExportMenu = false
+                                            scope.launch {
+                                                CharacterMapPngRenderer.renderAndSaveToGallery(
+                                                    context = context,
+                                                    bookTitle = book?.title ?: "Estante",
+                                                    characters = characters,
+                                                    relations = relations
+                                                ).onSuccess {
+                                                    snackbarHostState.showSnackbar("Mapa salvo em Pictures/Estante!")
+                                                }.onFailure { err ->
+                                                    snackbarHostState.showSnackbar("Erro ao gerar PNG: ${err.message}")
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        if (activeTab == 0 && characters.isNotEmpty()) {
+                            Surface(
+                                shape = CircleShape,
+                                color = ext.cardBackground,
+                                border = BorderStroke(1.dp, ext.cardBorder),
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        scope.launch {
+                                            pendingAutoFitAfterLayout = true
+                                            repository.autoLayoutCharacters(bookId)
+                                            liveDragPositions.clear()
+                                            snackbarHostState.showSnackbar("Mapa reorganizado com repulsão")
+                                        }
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoFixHigh,
+                                        contentDescription = "Auto-organizar mapa",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
+                androidx.compose.material3.HorizontalDivider(color = ext.cardBorder, thickness = 1.dp)
             }
 
-            // Segmented Toggle: Mapa | Lista
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Segmented Toggle: Mapa | Lista (Stitch softSurface tray)
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = ext.cardBackground,
+                shape = RoundedCornerShape(12.dp),
+                color = ext.softSurface,
                 border = BorderStroke(1.dp, ext.cardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -507,13 +583,17 @@ fun CharacterMapScreen(
                     }
                 }
             } else if (activeTab == 0) {
-                // Interactive Graph Canvas Mode
+                // Interactive Graph Canvas Mode (Stitch framed dotted canvas)
+                val isDarkTheme = MaterialTheme.colorScheme.background.red < 0.5f
+                val canvasBg = if (isDarkTheme) MaterialTheme.colorScheme.surfaceContainerLowest else ext.softSurface.copy(alpha = 0.45f)
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                        .background(MaterialTheme.colorScheme.background)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(canvasBg)
+                        .border(1.dp, ext.cardBorder, RoundedCornerShape(20.dp))
                         .pointerInput(Unit) {
                             detectTapGestures(onTap = { selectedCharacterId = null })
                         }
@@ -537,27 +617,44 @@ fun CharacterMapScreen(
                     val viewportHeightDp = maxHeight.value
                     val dotColor = ext.cardBorder.copy(alpha = 0.45f)
 
+                    fun fitAllNodes() {
+                        if (characters.isEmpty()) return
+                        val minX = characters.minOf { it.posX } - 96f
+                        val maxX = characters.maxOf { it.posX } + 96f
+                        val minY = characters.minOf { it.posY } - 56f
+                        val maxY = characters.maxOf { it.posY } + 56f
+                        val spanW = (maxX - minX).coerceAtLeast(180f)
+                        val spanH = (maxY - minY).coerceAtLeast(120f)
+                        val availW = (viewportWidthDp - 24f).coerceAtLeast(200f)
+                        val availH = (viewportHeightDp - 56f).coerceAtLeast(200f)
+                        val fitScale = minOf(availW / spanW, availH / spanH).coerceIn(0.22f, 1.1f)
+                        val worldCenterX = (minX + maxX) / 2f
+                        val worldCenterY = (minY + maxY) / 2f
+                        scale = fitScale
+                        panOffset = Offset(
+                            x = -worldCenterX * dpToPx * fitScale,
+                            y = -worldCenterY * dpToPx * fitScale
+                        )
+                    }
+
                     // Auto-fit all nodes cleanly into viewport on first load or after auto-layout updates positions
                     LaunchedEffect(characters, viewportWidthDp, viewportHeightDp) {
                         if (characters.isNotEmpty() && (!didAutoFit || pendingAutoFitAfterLayout)) {
                             didAutoFit = true
                             pendingAutoFitAfterLayout = false
-                            val minX = characters.minOf { it.posX } - 90f
-                            val maxX = characters.maxOf { it.posX } + 90f
-                            val minY = characters.minOf { it.posY } - 56f
-                            val maxY = characters.maxOf { it.posY } + 56f
-                            val spanW = (maxX - minX).coerceAtLeast(180f)
-                            val spanH = (maxY - minY).coerceAtLeast(120f)
-                            val availW = (viewportWidthDp - 24f).coerceAtLeast(200f)
-                            val availH = (viewportHeightDp - 56f).coerceAtLeast(200f)
-                            val fitScale = minOf(availW / spanW, availH / spanH).coerceIn(0.22f, 1.1f)
-                            val worldCenterX = (minX + maxX) / 2f
-                            val worldCenterY = (minY + maxY) / 2f
-                            scale = fitScale
-                            panOffset = Offset(
-                                x = -worldCenterX * dpToPx * fitScale,
-                                y = -worldCenterY * dpToPx * fitScale
-                            )
+                            fitAllNodes()
+                        }
+                    }
+
+                    // #1 Focus Mode: IDs directly connected to the selected character
+                    val connectedToSelectedIds = remember(selectedCharacterId, relations) {
+                        val sel = selectedCharacterId ?: return@remember emptySet<Long>()
+                        buildSet {
+                            add(sel)
+                            relations.forEach { rel ->
+                                if (rel.fromCharacterId == sel) add(rel.toCharacterId)
+                                if (rel.toCharacterId == sel) add(rel.fromCharacterId)
+                            }
                         }
                     }
 
@@ -579,13 +676,51 @@ fun CharacterMapScreen(
                                 val count = group.size
                                 group.forEachIndexed { idx, rel ->
                                     val centered = idx - (count - 1) / 2f
-                                    put(rel.id, centered * 26f)
+                                    put(rel.id, centered * 32f)
                                 }
                             }
                         }
                     }
 
-                    // Background dot grid + relation lines
+                    // Helper computing smooth quadratic Bézier control point that avoids blocking nodes
+                    fun edgeControlPoint(rel: CharacterRelationEntity, p1: Offset, p2: Offset): Offset {
+                        val dx = p2.x - p1.x
+                        val dy = p2.y - p1.y
+                        val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+                        val nx = -dy / dist
+                        val ny = dx / dist
+                        val parallelOffset = (relationOffsets[rel.id] ?: 0f) * dpToPx * scale
+                        val midX = (p1.x + p2.x) / 2f
+                        val midY = (p1.y + p2.y) / 2f
+
+                        // Check if any OTHER character node sits near the midpoint and would overlap the pill
+                        val clearW = 105f * dpToPx * scale
+                        val clearH = 54f * dpToPx * scale
+                        var avoidBend = 0f
+                        for (other in characters) {
+                            if (other.id == rel.fromCharacterId || other.id == rel.toCharacterId) continue
+                            val op = screenPos(other)
+                            if (kotlin.math.abs(op.x - midX) < clearW && kotlin.math.abs(op.y - midY) < clearH) {
+                                // Push curve away from the blocking node along normal vector
+                                val dot = (op.x - midX) * nx + (op.y - midY) * ny
+                                val pushDir = if (dot >= 0f) -1f else 1f
+                                avoidBend = pushDir * (145f * dpToPx * scale)
+                                break
+                            }
+                        }
+
+                        // Gentle organic arc for long edges if not already bent
+                        val autoBend = if (parallelOffset == 0f && avoidBend == 0f && dist > 175f * dpToPx * scale) {
+                            val sign = if (rel.fromCharacterId < rel.toCharacterId) 1f else -1f
+                            sign * (dist * 0.10f).coerceIn(14f, 44f)
+                        } else {
+                            0f
+                        }
+                        val bend = parallelOffset * 1.6f + avoidBend + autoBend
+                        return Offset(midX + nx * bend, midY + ny * bend)
+                    }
+
+                    // Background dot grid + curved relation edges
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         // Subtle dot grid
                         val step = (44f * scale).coerceAtLeast(24f)
@@ -601,41 +736,43 @@ fun CharacterMapScreen(
                             gx += step
                         }
 
-                        // Relation edges
+                        val conflictDash = PathEffect.dashPathEffect(floatArrayOf(14f, 9f), 0f)
+
+                        // Curved relation edges (#2 Bézier + dashed conflict style)
                         relations.forEach { rel ->
                             val fromCh = charactersById[rel.fromCharacterId] ?: return@forEach
                             val toCh = charactersById[rel.toCharacterId] ?: return@forEach
-                            val rawP1 = screenPos(fromCh)
-                            val rawP2 = screenPos(toCh)
-                            val dx = rawP2.x - rawP1.x
-                            val dy = rawP2.y - rawP1.y
-                            val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
-                            val perpOffsetPx = (relationOffsets[rel.id] ?: 0f) * dpToPx * scale
-                            val nx = -dy / dist * perpOffsetPx
-                            val ny = dx / dist * perpOffsetPx
-                            val p1 = Offset(rawP1.x + nx, rawP1.y + ny)
-                            val p2 = Offset(rawP2.x + nx, rawP2.y + ny)
+                            val p1 = screenPos(fromCh)
+                            val p2 = screenPos(toCh)
+                            val ctrl = edgeControlPoint(rel, p1, p2)
 
                             val isHighlighted = selectedCharacterId == null ||
                                 selectedCharacterId == rel.fromCharacterId ||
                                 selectedCharacterId == rel.toCharacterId
                             val baseColor = rel.relationType.lineColor()
-                            val strokeColor = if (isHighlighted) baseColor.copy(alpha = 0.85f) else baseColor.copy(alpha = 0.22f)
+                            val strokeColor = if (isHighlighted) baseColor.copy(alpha = 0.88f) else baseColor.copy(alpha = 0.20f)
                             val strokeWidth = if (isHighlighted) 3.5f else 2f
 
-                            drawLine(
+                            val edgePath = Path().apply {
+                                moveTo(p1.x, p1.y)
+                                quadraticTo(ctrl.x, ctrl.y, p2.x, p2.y)
+                            }
+                            drawPath(
+                                path = edgePath,
                                 color = strokeColor,
-                                start = p1,
-                                end = p2,
-                                strokeWidth = strokeWidth,
-                                cap = StrokeCap.Round
+                                style = Stroke(
+                                    width = strokeWidth,
+                                    cap = StrokeCap.Round,
+                                    pathEffect = if (rel.relationType == RelationType.CONFLICT) conflictDash else null
+                                )
                             )
 
                             if (rel.isDirected) {
-                                val angle = atan2((p2.y - p1.y).toDouble(), (p2.x - p1.x).toDouble())
-                                // Place arrowhead outside card boundary (wider horizontally than vertically)
-                                val halfW = 64f * dpToPx * scale
-                                val halfH = 26f * dpToPx * scale
+                                // Tangent angle of quadratic Bézier at target p2 points from ctrl -> p2
+                                val angle = atan2((p2.y - ctrl.y).toDouble(), (p2.x - ctrl.x).toDouble())
+                                val dist = kotlin.math.hypot((p2.x - p1.x).toDouble(), (p2.y - p1.y).toDouble()).toFloat().coerceAtLeast(1f)
+                                val halfW = 74f * dpToPx * scale
+                                val halfH = 30f * dpToPx * scale
                                 val absCos = kotlin.math.abs(cos(angle)).toFloat().coerceAtLeast(0.01f)
                                 val absSin = kotlin.math.abs(sin(angle)).toFloat().coerceAtLeast(0.01f)
                                 val arrowDist = minOf(halfW / absCos, halfH / absSin, dist * 0.45f)
@@ -644,7 +781,7 @@ fun CharacterMapScreen(
                                     y = p2.y - (arrowDist * sin(angle)).toFloat()
                                 )
                                 val arrowSize = (10f * dpToPx * scale).coerceIn(8f, 22f)
-                                val path = Path().apply {
+                                val arrowPath = Path().apply {
                                     moveTo(tip.x, tip.y)
                                     lineTo(
                                         tip.x - (arrowSize * cos(angle - 0.5)).toFloat(),
@@ -656,70 +793,16 @@ fun CharacterMapScreen(
                                     )
                                     close()
                                 }
-                                drawPath(path = path, color = strokeColor)
+                                drawPath(path = arrowPath, color = strokeColor)
                             }
                         }
                     }
 
-                    // Relation midpoint pill labels (clickable to edit/delete)
-                    relations.forEach { rel ->
-                        val fromCh = charactersById[rel.fromCharacterId] ?: return@forEach
-                        val toCh = charactersById[rel.toCharacterId] ?: return@forEach
-                        val p1 = screenPos(fromCh)
-                        val p2 = screenPos(toCh)
-                        val dx = p2.x - p1.x
-                        val dy = p2.y - p1.y
-                        val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
-                        val perpOffsetPx = (relationOffsets[rel.id] ?: 0f) * dpToPx * scale
-                        val mid = Offset(
-                            x = (p1.x + p2.x) / 2f + (-dy / dist) * perpOffsetPx,
-                            y = (p1.y + p2.y) / 2f + (dx / dist) * perpOffsetPx
-                        )
-                        val isHighlighted = selectedCharacterId == null ||
-                            selectedCharacterId == rel.fromCharacterId ||
-                            selectedCharacterId == rel.toCharacterId
-                        val lineColor = rel.relationType.lineColor()
-
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = ext.cardBackground.copy(alpha = if (isHighlighted) 0.96f else 0.5f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isHighlighted) lineColor.copy(alpha = 0.7f) else ext.cardBorder.copy(alpha = 0.4f)
-                            ),
-                            modifier = Modifier
-                                .layout { measurable, constraints ->
-                                    val placeable = measurable.measure(constraints)
-                                    layout(placeable.width, placeable.height) {
-                                        placeable.placeRelative(
-                                            x = (mid.x - placeable.width / 2f).roundToInt(),
-                                            y = (mid.y - placeable.height / 2f).roundToInt()
-                                        )
-                                    }
-                                }
-                                .graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
-                                .clickable { editingRelation = rel }
-                        ) {
-                            Text(
-                                text = rel.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isHighlighted) MaterialTheme.colorScheme.onSurface else ext.mutedText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .widthIn(max = 112.dp)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-
-                    // Draggable character nodes
+                    // Draggable character nodes (#1 Focus Mode dimming for unconnected nodes)
                     characters.forEach { character ->
                         val pos = screenPos(character)
                         val isSelected = selectedCharacterId == character.id
+                        val isInFocus = selectedCharacterId == null || character.id in connectedToSelectedIds
                         val roleColor = character.displayAccentColor()
 
                         Surface(
@@ -729,8 +812,9 @@ fun CharacterMapScreen(
                                 width = if (isSelected) 2.dp else 1.2.dp,
                                 color = if (isSelected) roleColor else roleColor.copy(alpha = 0.55f)
                             ),
-                            shadowElevation = if (isSelected) 8.dp else 2.dp,
+                            shadowElevation = 0.dp,
                             modifier = Modifier
+                                .zIndex(if (isSelected) 2f else 1f)
                                 .layout { measurable, constraints ->
                                     val placeable = measurable.measure(constraints)
                                     layout(placeable.width, placeable.height) {
@@ -743,8 +827,9 @@ fun CharacterMapScreen(
                                 .graphicsLayer {
                                     scaleX = scale
                                     scaleY = scale
+                                    alpha = if (isInFocus) 1f else 0.28f
                                 }
-                                .widthIn(min = 104.dp, max = 138.dp)
+                                .widthIn(min = 124.dp, max = 168.dp)
                                 .pointerInput(character.id, scale, dpToPx) {
                                     detectDragGestures(
                                         onDragStart = {
@@ -804,16 +889,16 @@ fun CharacterMapScreen(
                                 }
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(8.dp)
+                                            .size(10.dp)
                                             .clip(CircleShape)
                                             .background(roleColor)
                                     )
@@ -826,14 +911,157 @@ fun CharacterMapScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                if (!character.alias.isNullOrBlank()) {
-                                    Text(
-                                        text = character.alias,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ext.mutedText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                Text(
+                                    text = character.displayRoleLabel(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = roleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    // Relation midpoint pill labels drawn ABOVE character nodes so nodes never hide them
+                    relations.forEach { rel ->
+                        val fromCh = charactersById[rel.fromCharacterId] ?: return@forEach
+                        val toCh = charactersById[rel.toCharacterId] ?: return@forEach
+                        val p1 = screenPos(fromCh)
+                        val p2 = screenPos(toCh)
+                        val ctrl = edgeControlPoint(rel, p1, p2)
+                        // Exact Bézier point at t = 0.5: 0.25*p1 + 0.5*ctrl + 0.25*p2
+                        val mid = Offset(
+                            x = 0.25f * p1.x + 0.5f * ctrl.x + 0.25f * p2.x,
+                            y = 0.25f * p1.y + 0.5f * ctrl.y + 0.25f * p2.y
+                        )
+                        val isHighlighted = selectedCharacterId == null ||
+                            selectedCharacterId == rel.fromCharacterId ||
+                            selectedCharacterId == rel.toCharacterId
+                        val pillScale = if (selectedCharacterId != null && isHighlighted) {
+                            scale.coerceAtLeast(0.76f)
+                        } else {
+                            scale.coerceAtLeast(0.56f)
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = ext.softSurface.copy(alpha = if (isHighlighted) 0.98f else 0.35f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isHighlighted) ext.cardBorder else ext.cardBorder.copy(alpha = 0.35f)
+                            ),
+                            shadowElevation = if (isHighlighted) 2.dp else 0.dp,
+                            modifier = Modifier
+                                .zIndex(10f)
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    layout(placeable.width, placeable.height) {
+                                        placeable.placeRelative(
+                                            x = (mid.x - placeable.width / 2f).roundToInt(),
+                                            y = (mid.y - placeable.height / 2f).roundToInt()
+                                        )
+                                    }
+                                }
+                                .graphicsLayer {
+                                    scaleX = pillScale
+                                    scaleY = pillScale
+                                    alpha = if (isHighlighted) 1f else 0.35f
+                                }
+                                .clickable { editingRelation = rel }
+                        ) {
+                            Text(
+                                text = rel.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isHighlighted) MaterialTheme.colorScheme.onSurface else ext.mutedText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .widthIn(max = 108.dp)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    // Unified bottom floating controls INSIDE the framed canvas (Stitch circular style, never clipping border)
+                    if (selectedCharacter == null) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .zIndex(20f)
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Bottom-left: Center / Fit All
+                            Surface(
+                                shape = CircleShape,
+                                color = ext.cardBackground.copy(alpha = 0.95f),
+                                border = BorderStroke(1.dp, ext.cardBorder),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .clickable { fitAllNodes() }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CenterFocusStrong,
+                                        contentDescription = "Centralizar mapa",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(20.dp)
                                     )
+                                }
+                            }
+
+                            // Bottom-right: Create Link + Add Character
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (characters.size >= 2) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = ext.cardBackground.copy(alpha = 0.95f),
+                                        border = BorderStroke(1.dp, ext.cardBorder),
+                                        shadowElevation = 4.dp,
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                preselectedFromId = null
+                                                showAddRelationDialog = true
+                                            }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Link,
+                                                contentDescription = "Nova conexão",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shadowElevation = 5.dp,
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .clip(CircleShape)
+                                        .clickable { showAddCharacterDialog = true }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PersonAdd,
+                                            contentDescription = "Novo personagem",
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -845,14 +1073,15 @@ fun CharacterMapScreen(
                             it.fromCharacterId == selectedCharacter.id || it.toCharacterId == selectedCharacter.id
                         }
                         Surface(
-                            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                            shape = RoundedCornerShape(20.dp),
                             color = ext.cardBackground,
                             border = BorderStroke(1.dp, ext.cardBorder),
                             shadowElevation = 10.dp,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
+                                .zIndex(25f)
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = 10.dp, vertical = 10.dp)
                                 .pointerInput(Unit) {
                                     detectTapGestures { /* consume taps so canvas does not dismiss card */ }
                                 }
@@ -866,22 +1095,30 @@ fun CharacterMapScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(10.dp)
-                                                    .clip(CircleShape)
-                                                    .background(selectedCharacter.displayAccentColor())
-                                            )
-                                            Text(
-                                                text = selectedCharacter.name,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(10.dp)
+                                                        .clip(CircleShape)
+                                                        .background(selectedCharacter.displayAccentColor())
+                                                )
+                                                Text(
+                                                    text = selectedCharacter.name,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
                                             Surface(
                                                 shape = RoundedCornerShape(50),
                                                 color = selectedCharacter.displayAccentColor().copy(alpha = 0.18f)
@@ -911,41 +1148,49 @@ fun CharacterMapScreen(
                                     }
                                 }
 
-                                if (selectedCharacter.description.isNotBlank()) {
-                                    Text(
-                                        text = selectedCharacter.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 4,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                if (charRelations.isNotEmpty()) {
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                if (selectedCharacter.description.isNotBlank() || charRelations.isNotEmpty()) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 260.dp)
+                                            .verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        charRelations.forEach { rel ->
-                                            val isFrom = rel.fromCharacterId == selectedCharacter.id
-                                            val other = charactersById[if (isFrom) rel.toCharacterId else rel.fromCharacterId]
-                                                ?: return@forEach
-                                            val arrow = when {
-                                                !rel.isDirected -> "—"
-                                                isFrom -> "→"
-                                                else -> "←"
-                                            }
-                                            Surface(
-                                                shape = RoundedCornerShape(50),
-                                                color = rel.relationType.lineColor().copy(alpha = 0.16f),
-                                                modifier = Modifier.clickable { editingRelation = rel }
+                                        if (selectedCharacter.description.isNotBlank()) {
+                                            Text(
+                                                text = selectedCharacter.description,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+
+                                        if (charRelations.isNotEmpty()) {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                Text(
-                                                    text = "$arrow ${rel.label} · ${other.name}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                                )
+                                                charRelations.forEach { rel ->
+                                                    val isFrom = rel.fromCharacterId == selectedCharacter.id
+                                                    val other = charactersById[if (isFrom) rel.toCharacterId else rel.fromCharacterId]
+                                                        ?: return@forEach
+                                                    val arrow = when {
+                                                        !rel.isDirected -> "—"
+                                                        isFrom -> "→"
+                                                        else -> "←"
+                                                    }
+                                                    Surface(
+                                                        shape = RoundedCornerShape(50),
+                                                        color = rel.relationType.lineColor().copy(alpha = 0.16f),
+                                                        modifier = Modifier.clickable { editingRelation = rel }
+                                                    ) {
+                                                        Text(
+                                                            text = "$arrow ${rel.label} · ${other.name}",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -965,34 +1210,56 @@ fun CharacterMapScreen(
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .height(36.dp)
+                                                .height(38.dp)
                                         ) {
                                             Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(15.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text("Conectar", style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
-                                    OutlinedButton(
-                                        onClick = { editingCharacter = selectedCharacter },
+                                    Surface(
                                         shape = RoundedCornerShape(10.dp),
+                                        color = ext.softSurface,
                                         border = BorderStroke(1.dp, ext.cardBorder),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(36.dp)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { editingCharacter = selectedCharacter }
                                     ) {
-                                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Editar", style = MaterialTheme.typography.labelMedium)
+                                        Row(
+                                            modifier = Modifier.fillMaxSize(),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Rounded.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Editar", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                        }
                                     }
-                                    IconButton(
-                                        onClick = { deletingCharacter = selectedCharacter },
-                                        modifier = Modifier.size(36.dp)
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { deletingCharacter = selectedCharacter }
                                     ) {
-                                        Icon(
-                                            Icons.Rounded.Delete,
-                                            contentDescription = "Excluir personagem",
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxSize(),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Delete,
+                                                contentDescription = "Excluir personagem",
+                                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Excluir", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                                        }
                                     }
                                 }
                             }
@@ -1396,16 +1663,100 @@ private fun CharacterEditorDialog(
                 modifier = Modifier
                     .padding(20.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // Drag handle (Stitch modal sheet pattern)
+                Box(
+                    modifier = Modifier
+                        .width(40.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(ext.cardBorder)
+                        .align(Alignment.CenterHorizontally)
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Fechar", tint = ext.mutedText, modifier = Modifier.size(18.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Mapa de personagens",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = ext.softSurface,
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Fechar",
+                                tint = ext.mutedText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Live 2-line Stitch node preview
+                val previewColor = parseGroupHexColor(selectedCustomColorHex) ?: role.accentColor()
+                val previewRole = selectedCustomGroup?.takeIf { it.isNotBlank() } ?: role.label
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ext.softSurface.copy(alpha = 0.55f),
+                    border = BorderStroke(1.5.dp, previewColor.copy(alpha = 0.7f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(previewColor)
+                            )
+                            Text(
+                                text = name.trim().ifBlank { "Nome do personagem" },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (name.isBlank()) ext.mutedText else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = previewRole,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = previewColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -1623,15 +1974,24 @@ private fun CharacterEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(12.dp),
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ext.softSurface,
                         border = BorderStroke(1.dp, ext.cardBorder),
                         modifier = Modifier
                             .weight(1f)
                             .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onDismiss)
                     ) {
-                        Text("Cancelar")
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                "Cancelar",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                     Button(
                         enabled = name.isNotBlank(),
@@ -1645,12 +2005,12 @@ private fun CharacterEditorDialog(
                                 selectedCustomColorHex
                             )
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(42.dp)
                     ) {
-                        Text("Salvar", fontWeight = FontWeight.Bold)
+                        Text("Salvar", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1702,43 +2062,137 @@ private fun RelationEditorDialog(
                 modifier = Modifier
                     .padding(20.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // Drag handle (Stitch modal sheet pattern)
+                Box(
+                    modifier = Modifier
+                        .width(40.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(ext.cardBorder)
+                        .align(Alignment.CenterHorizontally)
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Fechar", tint = ext.mutedText, modifier = Modifier.size(18.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Mapa de personagens",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = ext.softSurface,
+                        border = BorderStroke(1.dp, ext.cardBorder),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Fechar",
+                                tint = ext.mutedText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 
-                // From & To pickers
+                // From & To pickers styled like 2-line Stitch graph nodes + Swap button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.weight(1f)) {
+                        val fromColor = fromChar.displayAccentColor()
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = ext.softSurface,
-                            border = BorderStroke(1.dp, ext.cardBorder),
+                            color = ext.softSurface.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, fromColor.copy(alpha = 0.65f)),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable { showFromMenu = true }
                         ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("De", style = MaterialTheme.typography.labelSmall, color = ext.mutedText)
-                                Text(fromChar.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(fromColor)
+                                        )
+                                        Text(
+                                            text = fromChar.name,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = fromChar.displayRoleLabel(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = fromColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = ext.mutedText,
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
                         DropdownMenu(expanded = showFromMenu, onDismissRequest = { showFromMenu = false }) {
                             characters.forEach { ch ->
                                 DropdownMenuItem(
-                                    text = { Text(ch.name) },
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(ch.displayAccentColor())
+                                            )
+                                            Text(ch.name)
+                                        }
+                                    },
                                     onClick = {
                                         fromId = ch.id
                                         showFromMenu = false
@@ -1748,31 +2202,100 @@ private fun RelationEditorDialog(
                         }
                     }
 
-                    Text(
-                        text = if (isDirected) "→" else "—",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = relationType.lineColor(),
-                        fontWeight = FontWeight.Bold
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = ext.softSurface,
+                        border = BorderStroke(1.dp, relationType.lineColor().copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                val oldFrom = fromId
+                                fromId = toId
+                                toId = oldFrom
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.SwapHoriz,
+                                contentDescription = "Inverter direção",
+                                tint = relationType.lineColor(),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
 
                     Box(modifier = Modifier.weight(1f)) {
+                        val toColor = toChar.displayAccentColor()
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = ext.softSurface,
-                            border = BorderStroke(1.dp, ext.cardBorder),
+                            color = ext.softSurface.copy(alpha = 0.6f),
+                            border = BorderStroke(1.dp, toColor.copy(alpha = 0.65f)),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable { showToMenu = true }
                         ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Para", style = MaterialTheme.typography.labelSmall, color = ext.mutedText)
-                                Text(toChar.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(toColor)
+                                        )
+                                        Text(
+                                            text = toChar.name,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        text = toChar.displayRoleLabel(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = toColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = ext.mutedText,
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
                         DropdownMenu(expanded = showToMenu, onDismissRequest = { showToMenu = false }) {
                             characters.forEach { ch ->
                                 DropdownMenuItem(
-                                    text = { Text(ch.name) },
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(ch.displayAccentColor())
+                                            )
+                                            Text(ch.name)
+                                        }
+                                    },
                                     onClick = {
                                         toId = ch.id
                                         showToMenu = false
@@ -1794,62 +2317,98 @@ private fun RelationEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("Tipo / cor da linha", style = MaterialTheme.typography.labelMedium, color = ext.mutedText)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    RelationType.entries.forEach { type ->
-                        val selected = relationType == type
-                        val color = type.lineColor()
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (selected) color.copy(alpha = 0.25f) else ext.softSurface,
-                            border = BorderStroke(1.dp, if (selected) color else ext.cardBorder),
-                            modifier = Modifier.clickable { relationType = type }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Tipo / cor da linha", style = MaterialTheme.typography.labelMedium, color = ext.mutedText)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        RelationType.entries.forEach { type ->
+                            val selected = relationType == type
+                            val color = type.lineColor()
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) color.copy(alpha = 0.22f) else ext.softSurface,
+                                border = BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) color else ext.cardBorder
+                                ),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { relationType = type }
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(color)
-                                )
-                                Text(
-                                    text = type.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(color)
+                                    )
+                                    Text(
+                                        text = type.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ext.softSurface.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, ext.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Relação direcionada (A → B)", style = MaterialTheme.typography.labelLarge)
-                        Text("Ex.: mentor de, traiu, pai de", style = MaterialTheme.typography.labelSmall, color = ext.mutedText)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Relação direcionada (A → B)", style = MaterialTheme.typography.labelLarge)
+                            Text("Ex.: mentor de, traiu, pai de", style = MaterialTheme.typography.labelSmall, color = ext.mutedText)
+                        }
+                        Switch(checked = isDirected, onCheckedChange = { isDirected = it })
                     }
-                    Switch(checked = isDirected, onCheckedChange = { isDirected = it })
                 }
 
                 if (onDelete != null) {
-                    HorizontalDivider(color = ext.cardBorder)
-                    TextButton(
-                        onClick = onDelete,
-                        modifier = Modifier.fillMaxWidth()
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onDelete)
                     ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Remover esta relação", color = MaterialTheme.colorScheme.error)
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                "Remover esta relação",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
                     }
                 }
 
@@ -1857,15 +2416,24 @@ private fun RelationEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(12.dp),
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ext.softSurface,
                         border = BorderStroke(1.dp, ext.cardBorder),
                         modifier = Modifier
                             .weight(1f)
                             .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onDismiss)
                     ) {
-                        Text("Cancelar")
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                "Cancelar",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                     val safeFromId = fromChar?.id
                     val safeToId = toChar?.id
@@ -1876,12 +2444,12 @@ private fun RelationEditorDialog(
                                 onSave(safeFromId, safeToId, label.trim(), relationType, isDirected)
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(42.dp)
                     ) {
-                        Text("Salvar", fontWeight = FontWeight.Bold)
+                        Text("Salvar", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
                 }
             }
